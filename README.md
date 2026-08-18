@@ -22,7 +22,7 @@ The companion ESP32 firmware uses this current configuration:
 | Ignition relay (active-low) | GPIO18 |
 | Starter relay (active-low) | GPIO19 |
 | Headlights relay (active-low) | GPIO21 |
-| WS2812B RGB data | GPIO22 |
+| SM16703P RGB data | GPIO22 |
 | Engine-running input | GPIO34 |
 | Battery-sense input | GPIO35 |
 | Door-trigger input | GPIO32 |
@@ -30,7 +30,7 @@ The companion ESP32 firmware uses this current configuration:
 | TILS I²C SDA | GPIO25 |
 | TILS I²C SCL | GPIO26 |
 
-Relay outputs are inactive HIGH. The current remote firmware detects the MMA8452Q tilt sensor at I²C address `0x1C` or `0x1D`. The ESP32 has no onboard GPS receiver; the dashboard’s GPS comes from the phone, while the operating system may improve its position using nearby Wi-Fi or Bluetooth signals.
+Relay outputs are inactive HIGH. The RGB output is GPIO22 using the SM16703P single-wire protocol. The strip requires its separate 24V supply, common ground, and a 5V logic-level buffer on the data line. The current remote firmware detects the MMA8452Q tilt sensor at I²C address `0x1C` or `0x1D`. The ESP32 has no onboard GPS receiver; the dashboard’s GPS comes from the phone, while the operating system may improve its position using nearby Wi-Fi or Bluetooth signals.
 
 The calibration button is present in the app, but the current remote firmware branch does not yet implement the `CALIBRATE_TILT` command. That must be aligned after the installed sensor configuration is confirmed.
 

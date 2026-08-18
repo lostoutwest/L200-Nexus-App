@@ -7,7 +7,7 @@ BLE name: `L200-NEXUS`
 
 ## Canonical firmware pinout
 
-The standalone firmware uses active-low relay outputs on GPIO16 (lock), GPIO17 (unlock), GPIO18 (ignition), GPIO19 (starter), and GPIO21 (headlights). RGB data is GPIO22. Vehicle inputs are GPIO34 (engine), GPIO35 (battery), GPIO32 (door), and GPIO33 (ignition). The current remote firmware uses an MMA8452Q tilt sensor on I²C SDA GPIO25 and SCL GPIO26, detecting address `0x1C` or `0x1D`.
+The standalone firmware uses active-low relay outputs on GPIO16 (lock), GPIO17 (unlock), GPIO18 (ignition), GPIO19 (starter), and GPIO21 (headlights). RGB data is GPIO22 using the SM16703P single-wire RGB protocol. Power the strip from its separate 24V supply, connect grounds together, and use a 5V logic-level buffer on DIN. Vehicle inputs are GPIO34 (engine), GPIO35 (battery), GPIO32 (door), and GPIO33 (ignition). The current remote firmware uses an MMA8452Q tilt sensor on I²C SDA GPIO25 and SCL GPIO26, detecting address `0x1C` or `0x1D`.
 
 ## BLE (V1 backward compatible)
 
