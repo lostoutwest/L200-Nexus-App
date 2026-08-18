@@ -8,7 +8,7 @@ Flutter dashboard for the L200 Nexus ACP vehicle controller.
 - Lock, unlock, ignition, starter, and headlights
 - Live battery, temperature, signal, and vehicle status
 - Live TILS tilt pitch/roll and Safe/Warning/Danger status
-- Persistent level-position tilt calibration
+- Level-position tilt calibration UI (requires matching firmware support)
 - GPS location display
 
 ## Canonical hardware pinout
@@ -30,7 +30,9 @@ The companion ESP32 firmware uses this current configuration:
 | TILS I²C SDA | GPIO25 |
 | TILS I²C SCL | GPIO26 |
 
-Relay outputs are inactive HIGH. The ESP32 has no onboard GPS receiver; the dashboard’s GPS comes from the phone, while the operating system may improve its position using nearby Wi-Fi or Bluetooth signals.
+Relay outputs are inactive HIGH. The current remote firmware detects the MMA8452Q tilt sensor at I²C address `0x1C` or `0x1D`. The ESP32 has no onboard GPS receiver; the dashboard’s GPS comes from the phone, while the operating system may improve its position using nearby Wi-Fi or Bluetooth signals.
+
+The calibration button is present in the app, but the current remote firmware branch does not yet implement the `CALIBRATE_TILT` command. That must be aligned after the installed sensor configuration is confirmed.
 
 ## Development
 
