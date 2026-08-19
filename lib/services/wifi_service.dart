@@ -193,6 +193,9 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
     await refreshStatus();
   }
 
+  @override
+  Future<void> rgbCommand(String command) => _postCommand(command);
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }

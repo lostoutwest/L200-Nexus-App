@@ -12,6 +12,9 @@ class VehicleState {
     required this.tiltRoll,
     required this.tiltValid,
     required this.tiltStatus,
+    required this.cabinTemperature,
+    required this.oilPressure,
+    required this.diagnostics,
   });
 
   const VehicleState.preview()
@@ -26,7 +29,10 @@ class VehicleState {
       tiltPitch = 0,
       tiltRoll = 0,
       tiltValid = false,
-      tiltStatus = 'unavailable';
+      tiltStatus = 'unavailable',
+      cabinTemperature = 0,
+      oilPressure = 0,
+      diagnostics = const <String, dynamic>{};
 
   final bool locked;
   final double batteryVoltage;
@@ -40,6 +46,9 @@ class VehicleState {
   final double tiltRoll;
   final bool tiltValid;
   final String tiltStatus;
+  final double cabinTemperature;
+  final double oilPressure;
+  final Map<String, dynamic> diagnostics;
 
   bool get ignitionOn => ignition;
 
@@ -69,10 +78,19 @@ class VehicleState {
       ignition: json['ignition'] as bool? ?? fallback.ignition,
       headlightsOn: json['headlights'] as bool? ?? fallback.headlightsOn,
       signalRssi: json['signal'] as int? ?? fallback.signalRssi,
-      tiltPitch: (json['tiltPitch'] as num?)?.toDouble() ?? fallback.tiltPitch,
-      tiltRoll: (json['tiltRoll'] as num?)?.toDouble() ?? fallback.tiltRoll,
-      tiltValid: json['tiltValid'] as bool? ?? fallback.tiltValid,
-      tiltStatus: (json['tiltStatus'] as String?) ?? fallback.tiltStatus,
+      tiltPitch: (json['tiltPitch'] as num? ?? json['pitch'] as num?)?.toDouble() ?? fallback.tiltPitch,
+      tiltRoll: (json['tiltRoll'] as num? ?? json['roll'] as num?)?.toDouble() ?? fallback.tiltRoll,
+      tiltValid: json['tiltValid'] as bool? ?? json['mma8452qAvailable'] as bool? ?? fallback.tiltValid,
+      tiltStatus: (json['tiltStatus'] as String?) ??
+          ((json['tiltDetected'] as bool? ?? false) ? 'warning' :
+              (json['mma8452qAvailable'] as bool? ?? false) ? 'safe' : 'unavailable'),
+      cabinTemperature:
+          (json['cabinTemperature'] as num?)?.toDouble() ?? fallback.cabinTemperature,
+      oilPressure:
+          (json['oilPressure'] as num?)?.toDouble() ?? fallback.oilPressure,
+      diagnostics: json['diagnostics'] is Map<String, dynamic>
+          ? json['diagnostics'] as Map<String, dynamic>
+          : fallback.diagnostics,
     );
   }
 
@@ -89,6 +107,9 @@ class VehicleState {
     'tiltRoll': tiltRoll,
     'tiltValid': tiltValid,
     'tiltStatus': tiltStatus,
+    'cabinTemperature': cabinTemperature,
+    'oilPressure': oilPressure,
+    'diagnostics': diagnostics,
   };
 
   VehicleState copyWith({
@@ -104,6 +125,9 @@ class VehicleState {
     double? tiltRoll,
     bool? tiltValid,
     String? tiltStatus,
+    double? cabinTemperature,
+    double? oilPressure,
+    Map<String, dynamic>? diagnostics,
   }) {
     return VehicleState(
       locked: locked ?? this.locked,
@@ -118,6 +142,9 @@ class VehicleState {
       tiltRoll: tiltRoll ?? this.tiltRoll,
       tiltValid: tiltValid ?? this.tiltValid,
       tiltStatus: tiltStatus ?? this.tiltStatus,
+      cabinTemperature: cabinTemperature ?? this.cabinTemperature,
+      oilPressure: oilPressure ?? this.oilPressure,
+      diagnostics: diagnostics ?? this.diagnostics,
     );
   }
 }

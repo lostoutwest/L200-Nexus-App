@@ -159,6 +159,8 @@ class VehicleServiceProvider extends ChangeNotifier implements VehicleService {
   Future<void> headlights(bool state) => _activeService?.headlights(state) ?? Future.value();
   @override
   Future<void> calibrateTilt() => _activeService?.calibrateTilt() ?? Future.value();
+  @override
+  Future<void> rgbCommand(String command) => _activeService?.rgbCommand(command) ?? Future.value();
 
   BleVehicleService? get bleService => _bleService;
   WifiVehicleService? get wifiService => _wifiService;

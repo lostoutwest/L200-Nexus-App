@@ -339,6 +339,9 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
     await refreshStatus();
   }
 
+  @override
+  Future<void> rgbCommand(String command) => _sendCommand(command);
+
   void _setPhase(BleConnectionPhase value) {
     phase = value;
     _notify();

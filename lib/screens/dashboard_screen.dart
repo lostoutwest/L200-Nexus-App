@@ -4,6 +4,7 @@ import '../models/vehicle_state.dart';
 import '../services/vehicle_service.dart';
 import '../services/service_provider.dart';
 import '../services/location_service.dart';
+import '../protocol/l200_protocol.dart';
 import '../theme/app_theme.dart';
 import '../widgets/analog_gauge.dart';
 import '../widgets/dash_switch_button.dart';
@@ -113,6 +114,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                   _gaugesCard(vehicle),
                   const SizedBox(height: 12),
                   _tiltCard(vehicle, controlsEnabled),
+                  const SizedBox(height: 12),
+                  _rgbCard(vehicle, controlsEnabled),
                   const SizedBox(height: 12),
                   _controlButtons(vehicle, controlsEnabled, phase),
                   const SizedBox(height: 12),
@@ -333,6 +336,52 @@ class _DashboardScreenState extends State<DashboardScreen>
           const Text(
             'Park level, keep still, then calibrate.',
             style: TextStyle(color: Color(0xFF9E967D), fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rgbCard(VehicleState vehicle, bool controlsEnabled) {
+    final idle = !vehicle.ignition && !vehicle.engineRunning;
+    final enabled = controlsEnabled && idle;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: AppColors.blackShimmer,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('RGB LIGHTING', style: TextStyle(color: AppColors.paleGold, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+          const SizedBox(height: 8),
+          Text(enabled ? 'Manual controls available while IDLE.' : 'Manual controls are disabled while the vehicle is active.', style: const TextStyle(color: Color(0xFF9E967D), fontSize: 12)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final color in const [(255, 0, 0), (0, 180, 40), (0, 80, 255), (255, 150, 0)])
+                OutlinedButton(
+                  onPressed: enabled ? () => _service.rgbCommand(L200Protocol.rgbColor(color.$1, color.$2, color.$3)) : null,
+                  child: Text(color.$1 == 255 && color.$2 == 0 ? 'RED' : color.$3 > 200 ? 'BLUE' : color.$2 > 100 ? 'GREEN' : 'AMBER'),
+                ),
+              OutlinedButton(onPressed: enabled ? () => _service.rgbCommand(L200Protocol.rgbAuto) : null, child: const Text('AUTO')),
+              OutlinedButton(onPressed: controlsEnabled ? () => _service.rgbCommand(L200Protocol.rgbOff) : null, child: const Text('OFF')),
+            ],
+          ),
+          const SizedBox(height: 4),
+          DropdownButton<String>(
+            value: 'solid',
+            isExpanded: true,
+            items: const [
+              DropdownMenuItem(value: 'solid', child: Text('Solid')),
+              DropdownMenuItem(value: 'breathe', child: Text('Breathe')),
+              DropdownMenuItem(value: 'pulse', child: Text('Pulse')),
+              DropdownMenuItem(value: 'chase', child: Text('Chase')),
+            ],
+            onChanged: enabled ? (value) { if (value != null) _service.rgbCommand(L200Protocol.rgbEffect(value)); } : null,
           ),
         ],
       ),

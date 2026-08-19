@@ -20,6 +20,7 @@ abstract class VehicleService extends ChangeNotifier {
   Future<void> stopEngine();
   Future<void> headlights(bool state);
   Future<void> calibrateTilt();
+  Future<void> rgbCommand(String command);
 
   Future<void> refreshStatus();
 }

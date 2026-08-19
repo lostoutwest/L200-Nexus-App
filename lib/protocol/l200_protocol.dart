@@ -17,4 +17,12 @@ class L200Protocol {
   static const headlightsOff = 'HEADLIGHT_OFF';
   static const status = 'STATUS';
   static const calibrateTilt = 'CALIBRATE_TILT';
+  static const rgbAuto = 'RGB AUTO';
+  static const rgbOff = 'RGB OFF';
+
+  static String rgbColor(int red, int green, int blue) =>
+      'RGB COLOR $red $green $blue';
+  static String rgbBrightness(int value) => 'RGB BRIGHTNESS $value';
+  static String rgbEffect(String effect) => 'RGB EFFECT $effect';
+  static String rgbSpeed(int value) => 'RGB SPEED $value';
 }
