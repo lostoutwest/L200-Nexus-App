@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../widgets/analog_gauge.dart';
 import '../widgets/dash_switch_button.dart';
 import '../widgets/connection_sheet.dart';
+import 'heritage_dashboard.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({this.service, this.autoStart = true, super.key});
@@ -26,6 +27,10 @@ class _DashboardScreenState extends State<DashboardScreen>
   late final bool _ownsService;
   final LocationService _locationService = LocationService();
   AnimationController? _crankAnimation;
+  String _rgbEffect = 'solid';
+  double _rgbBrightness = 40;
+  double _rgbSpeed = 5;
+  bool _showHeritage = true;
 
   @override
   void initState() {
@@ -35,7 +40,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (widget.autoStart) _service.initialize();
     _service.addListener(_onServiceUpdate);
     _locationService.addListener(_onLocationChanged);
-    _locationService.start();
+    if (widget.autoStart) _locationService.start();
   }
 
   @override
@@ -74,10 +79,63 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (mounted) setState(() {});
   }
 
+  Future<void> _sendRgbCommand(String command) async {
+    if (!_service.isConnected) return;
+    try {
+      await _service.rgbCommand(command);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('RGB command failed: $error')));
+    }
+  }
+
+  void _setRgbColor(int red, int green, int blue) {
+    setState(() => _rgbEffect = 'solid');
+    _sendRgbCommand(L200Protocol.rgbColor(red, green, blue));
+  }
+
+  void _setRgbEffect(String effect) {
+    setState(() => _rgbEffect = effect);
+    _sendRgbCommand(L200Protocol.rgbEffect(effect));
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_showHeritage &&
+        MediaQuery.orientationOf(context) == Orientation.landscape) {
+      return Scaffold(
+        body: HeritageDashboard(
+          service: _service,
+          location: _locationService,
+          autoStart: widget.autoStart,
+          onControls: () => setState(() => _showHeritage = false),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: 'Heritage driving dashboard',
+            icon: const Icon(Icons.speed),
+            onPressed: () {
+              if (MediaQuery.orientationOf(context) == Orientation.landscape) {
+                setState(() => _showHeritage = true);
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Rotate to landscape for the Heritage dashboard.',
+                    ),
+                  ),
+                );
+                setState(() => _showHeritage = true);
+              }
+            },
+          ),
+        ],
         toolbarHeight: 92,
         automaticallyImplyLeading: false,
         flexibleSpace: const SafeArea(
@@ -192,9 +250,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       decoration: BoxDecoration(
         gradient: AppColors.blackShimmer,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: AppColors.gold.withValues(alpha: 0.45),
-        ),
+        border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
         boxShadow: const [
           BoxShadow(
             color: Colors.black54,
@@ -209,25 +265,29 @@ class _DashboardScreenState extends State<DashboardScreen>
             children: [
               Expanded(
                 child: AnalogGauge(
-                  title: 'Water',
+                  title: vehicle.waterTemperatureCalibrated
+                      ? 'Coolant B'
+                      : 'Coolant B*',
                   value: vehicle.waterTemperature,
                   minimum: 40,
                   maximum: 120,
                   unit: '°C',
                   majorDivisions: 4,
                   warningFrom: 100,
+                  available: vehicle.waterTemperatureValid,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: AnalogGauge(
-                  title: 'Engine',
+                  title: 'Coolant A',
                   value: vehicle.temperatureCelsius,
                   minimum: 40,
                   maximum: 120,
                   unit: '°C',
                   majorDivisions: 4,
                   warningFrom: 100,
+                  available: vehicle.temperatureValid,
                 ),
               ),
             ],
@@ -246,6 +306,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                   decimalPlaces: 1,
                   warningFrom: 15,
                   warningUntil: 10,
+                  available: vehicle.batteryVoltageValid,
                 ),
               ),
               const SizedBox(width: 8),
@@ -263,6 +324,65 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: AnalogGauge(
+                  title: 'Oil Pressure',
+                  value: vehicle.oilPressure,
+                  minimum: 0,
+                  maximum: 150,
+                  unit: ' PSI',
+                  majorDivisions: 5,
+                  decimalPlaces: 0,
+                  warningFrom: 120,
+                  available: vehicle.oilPressureValid,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AnalogGauge(
+                  title: 'AFR',
+                  value: vehicle.afrRatio,
+                  minimum: 8,
+                  maximum: 22,
+                  unit: '',
+                  majorDivisions: 7,
+                  decimalPlaces: 1,
+                  warningUntil: 10,
+                  warningFrom: 16,
+                  available: vehicle.afrValid,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: AnalogGauge(
+                  title: 'Coolant C',
+                  value: vehicle.coolantReference,
+                  minimum: -20,
+                  maximum: 120,
+                  unit: '°C',
+                  majorDivisions: 7,
+                  available: vehicle.coolantReferenceValid,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(child: SizedBox.shrink()),
+            ],
+          ),
+          if (!vehicle.waterTemperatureCalibrated)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                '* Water-pump sender curve is provisional',
+                style: TextStyle(color: Color(0xFFD8CFB4), fontSize: 11),
+              ),
+            ),
         ],
       ),
     );
@@ -287,7 +407,11 @@ class _DashboardScreenState extends State<DashboardScreen>
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: statusColor.withValues(alpha: 0.58)),
         boxShadow: const [
-          BoxShadow(color: Colors.black54, blurRadius: 18, offset: Offset(0, 8)),
+          BoxShadow(
+            color: Colors.black54,
+            blurRadius: 18,
+            offset: Offset(0, 8),
+          ),
         ],
       ),
       child: Column(
@@ -308,7 +432,11 @@ class _DashboardScreenState extends State<DashboardScreen>
               const Spacer(),
               Text(
                 statusLabel,
-                style: TextStyle(color: statusColor, fontSize: 12, fontWeight: FontWeight.w900),
+                style: TextStyle(
+                  color: statusColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ],
           ),
@@ -327,15 +455,26 @@ class _DashboardScreenState extends State<DashboardScreen>
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: controlsEnabled && vehicle.tiltValid ? _calibrateTilt : null,
+              onPressed:
+                  controlsEnabled &&
+                      vehicle.tiltValid &&
+                      !vehicle.ignition &&
+                      !vehicle.engineRunning
+                  ? _calibrateTilt
+                  : null,
               icon: const Icon(Icons.tune, size: 18),
               label: const Text('CALIBRATE LEVEL POSITION'),
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Park level, keep still, then calibrate.',
-            style: TextStyle(color: Color(0xFF9E967D), fontSize: 11),
+          Text(
+            !vehicle.tiltValid
+                ? 'Tilt sensor unavailable. Check MMA8452Q power and SDA 6 / SCL 7.'
+                : vehicle.ignition || vehicle.engineRunning
+                ? 'Calibration is available only with ignition and engine off.'
+                : 'Park level, keep still, then calibrate.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF9E967D), fontSize: 11),
           ),
         ],
       ),
@@ -355,25 +494,67 @@ class _DashboardScreenState extends State<DashboardScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('RGB LIGHTING', style: TextStyle(color: AppColors.paleGold, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+          const Text(
+            'RGB LIGHTING',
+            style: TextStyle(
+              color: AppColors.paleGold,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.4,
+            ),
+          ),
           const SizedBox(height: 8),
-          Text(enabled ? 'Manual controls available while IDLE.' : 'Manual controls are disabled while the vehicle is active.', style: const TextStyle(color: Color(0xFF9E967D), fontSize: 12)),
+          Text(
+            !controlsEnabled
+                ? 'Connect to the controller to change lighting.'
+                : idle
+                ? 'Manual controls available while ignition and engine are off.'
+                : 'Manual controls are disabled while the vehicle is active.',
+            style: const TextStyle(color: Color(0xFF9E967D), fontSize: 12),
+          ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             children: [
-              for (final color in const [(255, 0, 0), (0, 180, 40), (0, 80, 255), (255, 150, 0)])
+              for (final color in const [
+                (255, 0, 0),
+                (0, 180, 40),
+                (0, 80, 255),
+                (255, 150, 0),
+              ])
                 OutlinedButton(
-                  onPressed: enabled ? () => _service.rgbCommand(L200Protocol.rgbColor(color.$1, color.$2, color.$3)) : null,
-                  child: Text(color.$1 == 255 && color.$2 == 0 ? 'RED' : color.$3 > 200 ? 'BLUE' : color.$2 > 100 ? 'GREEN' : 'AMBER'),
+                  onPressed: enabled
+                      ? () => _setRgbColor(color.$1, color.$2, color.$3)
+                      : null,
+                  child: Text(
+                    color.$1 == 255 && color.$2 == 0
+                        ? 'RED'
+                        : color.$3 > 200
+                        ? 'BLUE'
+                        : color.$2 > 100
+                        ? 'GREEN'
+                        : 'AMBER',
+                  ),
                 ),
-              OutlinedButton(onPressed: enabled ? () => _service.rgbCommand(L200Protocol.rgbAuto) : null, child: const Text('AUTO')),
-              OutlinedButton(onPressed: controlsEnabled ? () => _service.rgbCommand(L200Protocol.rgbOff) : null, child: const Text('OFF')),
+              OutlinedButton(
+                onPressed: enabled
+                    ? () {
+                        setState(() => _rgbEffect = 'solid');
+                        _sendRgbCommand(L200Protocol.rgbAuto);
+                      }
+                    : null,
+                child: const Text('AUTO'),
+              ),
+              OutlinedButton(
+                onPressed: enabled
+                    ? () => _sendRgbCommand(L200Protocol.rgbOff)
+                    : null,
+                child: const Text('OFF'),
+              ),
             ],
           ),
           const SizedBox(height: 4),
           DropdownButton<String>(
-            value: 'solid',
+            value: _rgbEffect,
             isExpanded: true,
             items: const [
               DropdownMenuItem(value: 'solid', child: Text('Solid')),
@@ -381,7 +562,46 @@ class _DashboardScreenState extends State<DashboardScreen>
               DropdownMenuItem(value: 'pulse', child: Text('Pulse')),
               DropdownMenuItem(value: 'chase', child: Text('Chase')),
             ],
-            onChanged: enabled ? (value) { if (value != null) _service.rgbCommand(L200Protocol.rgbEffect(value)); } : null,
+            onChanged: enabled
+                ? (value) => value == null ? null : _setRgbEffect(value)
+                : null,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'BRIGHTNESS ${_rgbBrightness.round()}',
+            style: const TextStyle(color: Color(0xFF9E967D), fontSize: 11),
+          ),
+          Slider(
+            value: _rgbBrightness,
+            min: 0,
+            max: 80,
+            divisions: 16,
+            activeColor: AppColors.gold,
+            onChanged: enabled
+                ? (value) => setState(() => _rgbBrightness = value)
+                : null,
+            onChangeEnd: enabled
+                ? (value) =>
+                      _sendRgbCommand(L200Protocol.rgbBrightness(value.round()))
+                : null,
+          ),
+          Text(
+            'SPEED ${_rgbSpeed.round()}',
+            style: const TextStyle(color: Color(0xFF9E967D), fontSize: 11),
+          ),
+          Slider(
+            value: _rgbSpeed,
+            min: 1,
+            max: 10,
+            divisions: 9,
+            activeColor: AppColors.gold,
+            onChanged: enabled
+                ? (value) => setState(() => _rgbSpeed = value)
+                : null,
+            onChangeEnd: enabled
+                ? (value) =>
+                      _sendRgbCommand(L200Protocol.rgbSpeed(value.round()))
+                : null,
           ),
         ],
       ),
@@ -391,11 +611,22 @@ class _DashboardScreenState extends State<DashboardScreen>
   Widget _tiltValue(String label, double value) {
     return Column(
       children: [
-        Text(label, style: const TextStyle(color: Color(0xFF9E967D), fontSize: 10, letterSpacing: 1.2)),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xFF9E967D),
+            fontSize: 10,
+            letterSpacing: 1.2,
+          ),
+        ),
         const SizedBox(height: 3),
         Text(
           '${value >= 0 ? '+' : ''}${value.toStringAsFixed(1)}°',
-          style: const TextStyle(color: Color(0xFFF2E9CD), fontSize: 17, fontWeight: FontWeight.w800),
+          style: const TextStyle(
+            color: Color(0xFFF2E9CD),
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ],
     );
@@ -410,18 +641,41 @@ class _DashboardScreenState extends State<DashboardScreen>
           'Park the vehicle on level ground and keep it still. The current position will be saved as level.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('CANCEL')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('CALIBRATE')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('CANCEL'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('CALIBRATE'),
+          ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
 
-    await _service.calibrateTilt();
+    try {
+      await _service.calibrateTilt();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Tilt calibration failed: $error')),
+      );
+      return;
+    }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Tilt sensor calibrated and saved.')),
-    );
+    final message = switch (_service.vehicleState.tiltCalibrationStatus) {
+      'ok' => 'Tilt sensor calibrated and saved.',
+      'sensor_unavailable' =>
+        'Calibration failed: MMA8452Q was not detected on I2C.',
+      'sampling_failed' =>
+        'Calibration failed: too few sensor samples. Keep the vehicle still and retry.',
+      'save_failed' => 'Calibration failed: could not save offsets.',
+      _ => 'No calibration confirmation received. Check the sensor connection.',
+    };
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _controlButtons(
@@ -441,12 +695,12 @@ class _DashboardScreenState extends State<DashboardScreen>
                   : const Color(0xFFD7463F),
               onPressed: controlsEnabled
                   ? () {
-                    if (vehicle.locked) {
-                      _service.unlockDoors();
-                    } else {
-                      _service.lockDoors();
+                      if (vehicle.locked) {
+                        _service.unlockDoors();
+                      } else {
+                        _service.lockDoors();
+                      }
                     }
-                  }
                   : null,
             ),
           ),
@@ -456,9 +710,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             child: DashSwitchButton(
               label: vehicle.headlightsOn ? 'LIGHTS OFF' : 'LIGHTS ON',
               icon: Icons.lightbulb_outline,
-              glowColor: vehicle.headlightsOn
-                  ? const Color(0xFFFFD83D)
-                  : null,
+              glowColor: vehicle.headlightsOn ? const Color(0xFFFFD83D) : null,
               onPressed: controlsEnabled
                   ? () => _service.headlights(!vehicle.headlightsOn)
                   : null,
@@ -477,12 +729,12 @@ class _DashboardScreenState extends State<DashboardScreen>
                   : null,
               onPressed: controlsEnabled
                   ? () {
-                    if (phase == EnginePhase.running) {
-                      _service.ignitionOff();
-                    } else {
-                      _service.ignitionOn();
+                      if (phase == EnginePhase.running) {
+                        _service.ignitionOff();
+                      } else {
+                        _service.ignitionOn();
+                      }
                     }
-                  }
                   : null,
             ),
           ),
@@ -496,7 +748,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       width: double.infinity,
       padding: const EdgeInsets.all(1.5),
       decoration: BoxDecoration(
-        gradient: controlsEnabled ? AppColors.metallicGold : AppColors.blackShimmer,
+        gradient: controlsEnabled
+            ? AppColors.metallicGold
+            : AppColors.blackShimmer,
         borderRadius: BorderRadius.circular(21),
         border: controlsEnabled
             ? null
@@ -595,30 +849,23 @@ class _HeaderStripe extends StatelessWidget {
   const _HeaderStripe();
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) => ClipRect(
-        child: SizedBox.expand(
-          child: Transform.translate(
-            offset: Offset(-constraints.maxWidth * 0.14, 0),
-            child: Transform.scale(
-              scale: 2.34,
-              alignment: Alignment.centerLeft,
-              child: FittedBox(
-                fit: BoxFit.fitWidth,
-                alignment: Alignment.centerLeft,
-                clipBehavior: Clip.hardEdge,
-                child: Image.asset(
-                  'assets/images/header_stripe.png',
-                  key: const Key('header-stripe'),
-                ),
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: FractionallySizedBox(
+      widthFactor: .72,
+      child: Image.asset(
+        'assets/Logos/2000 sport.png',
+        key: const Key('header-stripe'),
+        height: 36,
+        fit: BoxFit.contain,
+        alignment: Alignment.centerLeft,
+        cacheWidth: 768,
+        color: AppColors.gold,
+        colorBlendMode: BlendMode.srcIn,
+        semanticLabel: '2000 Sport',
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _ConnectionStatus extends StatelessWidget {
@@ -677,9 +924,7 @@ class _LocationCard extends StatelessWidget {
           decoration: BoxDecoration(
             gradient: AppColors.blackShimmer,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: AppColors.gold.withValues(alpha: 0.45),
-            ),
+            border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
             boxShadow: const [
               BoxShadow(
                 color: Colors.black54,
@@ -693,11 +938,7 @@ class _LocationCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(
-                    Icons.gps_fixed,
-                    size: 18,
-                    color: AppColors.gold,
-                  ),
+                  const Icon(Icons.gps_fixed, size: 18, color: AppColors.gold),
                   const SizedBox(width: 8),
                   const Text(
                     'GPS LOCATION',
@@ -747,7 +988,11 @@ class _LocationCard extends StatelessWidget {
               else ...[
                 Row(
                   children: [
-                    const Icon(Icons.my_location, size: 14, color: Color(0xFF9E967D)),
+                    const Icon(
+                      Icons.my_location,
+                      size: 14,
+                      color: Color(0xFF9E967D),
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       '${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}',
@@ -766,7 +1011,7 @@ class _LocationCard extends StatelessWidget {
                     const Icon(Icons.speed, size: 14, color: Color(0xFF9E967D)),
                     const SizedBox(width: 6),
                     Text(
-                      '${pos.speed.toStringAsFixed(1)} km/h  ·  ${pos.heading.toStringAsFixed(0)}° heading',
+                      '${(pos.speed * 3.6).toStringAsFixed(1)} km/h  ·  ${pos.heading.toStringAsFixed(0)}° heading',
                       style: const TextStyle(
                         color: Color(0xFF9E967D),
                         fontSize: 13,

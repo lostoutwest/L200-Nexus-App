@@ -42,6 +42,7 @@ dependencies:
   geolocator: ^14.0.3
 
   http: ^1.2.0
+  shared_preferences: ^2.5.3
 
 dev_dependencies:
   flutter_test:
@@ -67,7 +68,14 @@ flutter:
 
   assets:
     - assets/images/l200.png
-    - assets/images/header_stripe.png
+    - assets/Logos/2000 sport.png
+    - assets/Logos/l200 sport.png
+    - assets/Logos/Mitsubishi logo.png
+
+  fonts:
+    - family: Michroma
+      fonts:
+        - asset: assets/fonts/Michroma-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -16,7 +16,11 @@ void main() {
 
     expect(state.locked, isFalse);
     expect(state.batteryVoltage, 12.4);
+    expect(state.batteryVoltageValid, isTrue);
     expect(state.temperatureCelsius, 94);
+    expect(state.waterTemperature, 87);
+    expect(state.temperatureValid, isTrue);
+    expect(state.waterTemperatureValid, isTrue);
     expect(state.engineRunning, isTrue);
     expect(state.headlightsOn, isTrue);
   });
@@ -57,7 +61,10 @@ void main() {
 
     expect(state.locked, true);
     expect(state.batteryVoltage, 12.6);
-    expect(state.temperatureCelsius, 82);
+    expect(state.temperatureCelsius, 0);
+    expect(state.waterTemperature, 0);
+    expect(state.temperatureValid, isFalse);
+    expect(state.waterTemperatureValid, isFalse);
     expect(state.engineRunning, false);
     expect(state.headlightsOn, false);
     expect(state.signalRssi, 0);
@@ -71,11 +78,157 @@ void main() {
       'tiltRoll': 8.5,
       'tiltValid': true,
       'tiltStatus': 'safe',
+      'tiltCalibrationStatus': 'ok',
     });
 
     expect(state.tiltPitch, -4.25);
     expect(state.tiltRoll, 8.5);
     expect(state.tiltValid, isTrue);
     expect(state.tiltStatus, 'safe');
+    expect(state.tiltCalibrationStatus, 'ok');
   });
+
+  test('temperature fields accept numeric strings from older firmware', () {
+    final state = VehicleState.fromJson({'water_temp': '71.5', 'temp': '40.2'});
+
+    expect(state.waterTemperature, 71.5);
+    expect(state.waterTemperatureValid, isTrue);
+    expect(state.temperatureCelsius, 40.2);
+    expect(state.temperatureValid, isTrue);
+  });
+
+  test('oil pressure and future AFR fields are parsed', () {
+    final state = VehicleState.fromJson({
+      'oilPressure': 72.5,
+      'oilPressureValid': true,
+      'afr': 14.7,
+      'afrValid': true,
+    });
+
+    expect(state.oilPressure, 72.5);
+    expect(state.oilPressureValid, isTrue);
+    expect(state.afrRatio, 14.7);
+    expect(state.afrValid, isTrue);
+  });
+
+  test('temperatures are valid only when the sensor reports them', () {
+    final valid = VehicleState.fromJson({
+      'water_temp': 71.5,
+      'temp': 40.2,
+      'waterPumpValid': true,
+      'intakeValid': true,
+    });
+    expect(valid.waterTemperature, 71.5);
+    expect(valid.waterTemperatureValid, isTrue);
+    expect(valid.temperatureCelsius, 40.2);
+    expect(valid.temperatureValid, isTrue);
+
+    final missing = VehicleState.fromJson({'battery': 12.4});
+    expect(missing.waterTemperatureValid, isFalse);
+    expect(missing.temperatureValid, isFalse);
+
+    final flagged = VehicleState.fromJson({
+      'water_temp': 71.5,
+      'waterPumpValid': false,
+    });
+    expect(flagged.waterTemperatureValid, isFalse);
+  });
+
+  test('live telemetry preserves validity across split BLE notifications', () {
+    var state = VehicleState.fromJson({
+      'battery': 13.8,
+      'batteryValid': true,
+      'water_temp': 92.5,
+      'waterPumpValid': true,
+      'waterPumpCalibrated': false,
+      'temp': 89.0,
+      'intakeValid': true,
+      'coolantReference': 90.25,
+      'coolantReferenceValid': true,
+      'oilPressure': 54.0,
+      'oilPressureValid': true,
+    });
+
+    state = VehicleState.fromJson({
+      'locked': false,
+      'engine': true,
+      'tiltPitch': 1.0,
+      'tiltRoll': 2.0,
+      'tiltValid': true,
+      'tiltStatus': 'safe',
+    }, fallback: state);
+
+    expect(state.batteryVoltage, 13.8);
+    expect(state.batteryVoltageValid, isTrue);
+    expect(state.waterTemperature, 92.5);
+    expect(state.waterTemperatureValid, isTrue);
+    expect(state.waterTemperatureCalibrated, isFalse);
+    expect(state.temperatureCelsius, 89.0);
+    expect(state.temperatureValid, isTrue);
+    expect(state.coolantReference, 90.25);
+    expect(state.coolantReferenceValid, isTrue);
+    expect(state.oilPressure, 54.0);
+    expect(state.oilPressureValid, isTrue);
+  });
+
+  test('individual BLE sensor groups merge without losing other readings', () {
+    var state = const VehicleState.preview();
+    for (final frame in <Map<String, dynamic>>[
+      {
+        'battery': 13.8,
+        'batteryValid': true,
+        'temp': 89.0,
+        'intakeValid': true,
+      },
+      {
+        'water_temp': 92.5,
+        'waterPumpValid': true,
+        'waterPumpCalibrated': false,
+      },
+      {'oilPressure': 54.0, 'oilPressureValid': true},
+      {'coolantReference': 90.25, 'coolantReferenceValid': true},
+    ]) {
+      state = VehicleState.fromJson(frame, fallback: state);
+    }
+
+    expect(state.batteryVoltageValid, isTrue);
+    expect(state.temperatureValid, isTrue);
+    expect(state.waterTemperatureValid, isTrue);
+    expect(state.waterTemperatureCalibrated, isFalse);
+    expect(state.oilPressureValid, isTrue);
+    expect(state.coolantReferenceValid, isTrue);
+    expect(state.coolantReference, 90.25);
+  });
+
+  test(
+    'explicit invalid sensor readings are unavailable, not stale values',
+    () {
+      final previous = VehicleState.fromJson({
+        'battery': 13.8,
+        'batteryValid': true,
+        'water_temp': 92.5,
+        'waterPumpValid': true,
+        'temp': 89.0,
+        'intakeValid': true,
+        'coolantReference': 90.25,
+        'coolantReferenceValid': true,
+      });
+
+      final state = VehicleState.fromJson({
+        'battery': null,
+        'batteryValid': false,
+        'water_temp': null,
+        'waterPumpValid': false,
+        'temp': null,
+        'intakeValid': false,
+        'coolantReference': null,
+        'coolantReferenceValid': false,
+      }, fallback: previous);
+
+      expect(state.batteryVoltageValid, isFalse);
+      expect(state.waterTemperatureValid, isFalse);
+      expect(state.temperatureValid, isFalse);
+      expect(state.coolantReferenceValid, isFalse);
+    },
+  );
 }

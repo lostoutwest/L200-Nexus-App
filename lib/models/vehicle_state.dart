@@ -12,16 +12,27 @@ class VehicleState {
     required this.tiltRoll,
     required this.tiltValid,
     required this.tiltStatus,
+    required this.tiltCalibrationStatus,
     required this.cabinTemperature,
     required this.oilPressure,
+    required this.oilPressureValid,
+    required this.afrRatio,
+    required this.afrValid,
     required this.diagnostics,
+    this.waterTemperatureValid = false,
+    this.temperatureValid = false,
+    this.waterTemperatureCalibrated = false,
+    this.coolantReference = 0,
+    this.coolantReferenceValid = false,
+    this.batteryVoltageValid = false,
+    this.receivedAt,
   });
 
   const VehicleState.preview()
     : locked = true,
       batteryVoltage = 12.6,
-      temperatureCelsius = 82,
-      waterTemperature = 88,
+      temperatureCelsius = 0,
+      waterTemperature = 0,
       engineRunning = false,
       ignition = false,
       headlightsOn = false,
@@ -30,9 +41,22 @@ class VehicleState {
       tiltRoll = 0,
       tiltValid = false,
       tiltStatus = 'unavailable',
+      tiltCalibrationStatus = 'not_attempted',
       cabinTemperature = 0,
       oilPressure = 0,
-      diagnostics = const <String, dynamic>{};
+      oilPressureValid = false,
+      afrRatio = 0,
+      afrValid = false,
+      diagnostics = const <String, dynamic>{},
+      waterTemperatureValid = false,
+      temperatureValid = false,
+      waterTemperatureCalibrated = false,
+      coolantReference = 0,
+      coolantReferenceValid = false,
+      batteryVoltageValid = false,
+      receivedAt = null;
+
+  final DateTime? receivedAt;
 
   final bool locked;
   final double batteryVoltage;
@@ -46,9 +70,19 @@ class VehicleState {
   final double tiltRoll;
   final bool tiltValid;
   final String tiltStatus;
+  final String tiltCalibrationStatus;
   final double cabinTemperature;
   final double oilPressure;
+  final bool oilPressureValid;
+  final double afrRatio;
+  final bool afrValid;
   final Map<String, dynamic> diagnostics;
+  final bool waterTemperatureValid;
+  final bool temperatureValid;
+  final bool waterTemperatureCalibrated;
+  final double coolantReference;
+  final bool coolantReferenceValid;
+  final bool batteryVoltageValid;
 
   bool get ignitionOn => ignition;
 
@@ -56,49 +90,98 @@ class VehicleState {
     Map<String, dynamic> json, {
     VehicleState fallback = const VehicleState.preview(),
   }) {
+    final batteryValue = _number(json['battery']) ?? _number(json['voltage']);
+    final battery = batteryValue ?? fallback.batteryVoltage;
+    final waterTemperature =
+        _number(json['water_temp']) ?? _number(json['water_temperature']);
+    final intakeTemperature =
+        _number(json['temp']) ??
+        _number(json['engine_temp']) ??
+        _number(json['engine_temperature']) ??
+        _number(json['water_temperature']);
+    final waterPressure = _number(json['oilPressure']);
+    final coolantReference = _number(json['coolantReference']);
+    final diagnostics = json['diagnostics'] is Map<String, dynamic>
+        ? json['diagnostics'] as Map<String, dynamic>
+        : fallback.diagnostics;
     return VehicleState(
+      receivedAt: DateTime.now(),
       locked: json['locked'] as bool? ?? fallback.locked,
-      batteryVoltage:
-          (json['battery'] as num?)?.toDouble() ??
-          (json['voltage'] as num?)?.toDouble() ??
-          fallback.batteryVoltage,
-      waterTemperature:
-          (json['water_temp'] as num?)?.toDouble() ??
-          (json['water_temperature'] as num?)?.toDouble() ??
-          fallback.waterTemperature,
-      temperatureCelsius:
-          (json['temp'] as num?)?.toDouble() ??
-          (json['engine_temp'] as num?)?.toDouble() ??
-          (json['engine_temperature'] as num?)?.toDouble() ??
-          (json['water_temperature'] as num?)?.toDouble() ??
-          fallback.temperatureCelsius,
-      engineRunning:
-          json['engine'] as bool? ??
-          fallback.engineRunning,
+      batteryVoltage: battery,
+      batteryVoltageValid: json.containsKey('batteryValid')
+          ? json['batteryValid'] as bool? ?? false
+          : batteryValue != null || fallback.batteryVoltageValid,
+      waterTemperature: waterTemperature ?? fallback.waterTemperature,
+      temperatureCelsius: intakeTemperature ?? fallback.temperatureCelsius,
+      engineRunning: json['engine'] as bool? ?? fallback.engineRunning,
       ignition: json['ignition'] as bool? ?? fallback.ignition,
       headlightsOn: json['headlights'] as bool? ?? fallback.headlightsOn,
       signalRssi: json['signal'] as int? ?? fallback.signalRssi,
-      tiltPitch: (json['tiltPitch'] as num? ?? json['pitch'] as num?)?.toDouble() ?? fallback.tiltPitch,
-      tiltRoll: (json['tiltRoll'] as num? ?? json['roll'] as num?)?.toDouble() ?? fallback.tiltRoll,
-      tiltValid: json['tiltValid'] as bool? ?? json['mma8452qAvailable'] as bool? ?? fallback.tiltValid,
-      tiltStatus: (json['tiltStatus'] as String?) ??
-          ((json['tiltDetected'] as bool? ?? false) ? 'warning' :
-              (json['mma8452qAvailable'] as bool? ?? false) ? 'safe' : 'unavailable'),
+      tiltPitch:
+          (json['tiltPitch'] as num? ?? json['pitch'] as num?)?.toDouble() ??
+          fallback.tiltPitch,
+      tiltRoll:
+          (json['tiltRoll'] as num? ?? json['roll'] as num?)?.toDouble() ??
+          fallback.tiltRoll,
+      tiltValid:
+          json['tiltValid'] as bool? ??
+          json['mma8452qAvailable'] as bool? ??
+          fallback.tiltValid,
+      tiltStatus:
+          (json['tiltStatus'] as String?) ??
+          ((json['tiltDetected'] as bool? ?? false)
+              ? 'warning'
+              : (json['mma8452qAvailable'] as bool? ?? false)
+              ? 'safe'
+              : 'unavailable'),
+      tiltCalibrationStatus:
+          json['tiltCalibrationStatus'] as String? ??
+          fallback.tiltCalibrationStatus,
       cabinTemperature:
-          (json['cabinTemperature'] as num?)?.toDouble() ?? fallback.cabinTemperature,
-      oilPressure:
-          (json['oilPressure'] as num?)?.toDouble() ?? fallback.oilPressure,
-      diagnostics: json['diagnostics'] is Map<String, dynamic>
-          ? json['diagnostics'] as Map<String, dynamic>
-          : fallback.diagnostics,
+          (json['cabinTemperature'] as num?)?.toDouble() ??
+          fallback.cabinTemperature,
+      oilPressure: waterPressure ?? fallback.oilPressure,
+      oilPressureValid:
+          json['oilPressureValid'] as bool? ??
+          diagnostics['oilPressureValid'] as bool? ??
+          fallback.oilPressureValid,
+      afrRatio:
+          (json['afr'] as num?)?.toDouble() ??
+          (json['afrRatio'] as num?)?.toDouble() ??
+          (json['airFuelRatio'] as num?)?.toDouble() ??
+          fallback.afrRatio,
+      afrValid:
+          json['afrValid'] as bool? ??
+          diagnostics['afrValid'] as bool? ??
+          fallback.afrValid,
+      diagnostics: diagnostics,
+      waterTemperatureValid: json.containsKey('waterPumpValid')
+          ? json['waterPumpValid'] as bool? ?? false
+          : waterTemperature != null || fallback.waterTemperatureValid,
+      temperatureValid: json.containsKey('intakeValid')
+          ? json['intakeValid'] as bool? ?? false
+          : intakeTemperature != null || fallback.temperatureValid,
+      waterTemperatureCalibrated:
+          json['waterPumpCalibrated'] as bool? ??
+          fallback.waterTemperatureCalibrated,
+      coolantReference: coolantReference ?? fallback.coolantReference,
+      coolantReferenceValid: json.containsKey('coolantReferenceValid')
+          ? json['coolantReferenceValid'] as bool? ?? false
+          : coolantReference != null || fallback.coolantReferenceValid,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'locked': locked,
     'battery': batteryVoltage,
+    'batteryValid': batteryVoltageValid,
     'temp': temperatureCelsius,
     'water_temp': waterTemperature,
+    'waterPumpValid': waterTemperatureValid,
+    'waterPumpCalibrated': waterTemperatureCalibrated,
+    'intakeValid': temperatureValid,
+    'coolantReference': coolantReference,
+    'coolantReferenceValid': coolantReferenceValid,
     'engine': engineRunning,
     'ignition': ignition,
     'headlights': headlightsOn,
@@ -107,8 +190,12 @@ class VehicleState {
     'tiltRoll': tiltRoll,
     'tiltValid': tiltValid,
     'tiltStatus': tiltStatus,
+    'tiltCalibrationStatus': tiltCalibrationStatus,
     'cabinTemperature': cabinTemperature,
     'oilPressure': oilPressure,
+    'oilPressureValid': oilPressureValid,
+    'afr': afrRatio,
+    'afrValid': afrValid,
     'diagnostics': diagnostics,
   };
 
@@ -125,13 +212,25 @@ class VehicleState {
     double? tiltRoll,
     bool? tiltValid,
     String? tiltStatus,
+    String? tiltCalibrationStatus,
     double? cabinTemperature,
     double? oilPressure,
+    bool? oilPressureValid,
+    double? afrRatio,
+    bool? afrValid,
     Map<String, dynamic>? diagnostics,
+    bool? waterTemperatureValid,
+    bool? temperatureValid,
+    bool? waterTemperatureCalibrated,
+    double? coolantReference,
+    bool? coolantReferenceValid,
+    bool? batteryVoltageValid,
   }) {
     return VehicleState(
+      receivedAt: receivedAt,
       locked: locked ?? this.locked,
       batteryVoltage: batteryVoltage ?? this.batteryVoltage,
+      batteryVoltageValid: batteryVoltageValid ?? this.batteryVoltageValid,
       temperatureCelsius: temperatureCelsius ?? this.temperatureCelsius,
       waterTemperature: waterTemperature ?? this.waterTemperature,
       engineRunning: engineRunning ?? this.engineRunning,
@@ -142,9 +241,28 @@ class VehicleState {
       tiltRoll: tiltRoll ?? this.tiltRoll,
       tiltValid: tiltValid ?? this.tiltValid,
       tiltStatus: tiltStatus ?? this.tiltStatus,
+      tiltCalibrationStatus:
+          tiltCalibrationStatus ?? this.tiltCalibrationStatus,
       cabinTemperature: cabinTemperature ?? this.cabinTemperature,
       oilPressure: oilPressure ?? this.oilPressure,
+      oilPressureValid: oilPressureValid ?? this.oilPressureValid,
+      afrRatio: afrRatio ?? this.afrRatio,
+      afrValid: afrValid ?? this.afrValid,
       diagnostics: diagnostics ?? this.diagnostics,
+      waterTemperatureValid:
+          waterTemperatureValid ?? this.waterTemperatureValid,
+      temperatureValid: temperatureValid ?? this.temperatureValid,
+      waterTemperatureCalibrated:
+          waterTemperatureCalibrated ?? this.waterTemperatureCalibrated,
+      coolantReference: coolantReference ?? this.coolantReference,
+      coolantReferenceValid:
+          coolantReferenceValid ?? this.coolantReferenceValid,
     );
   }
+}
+
+double? _number(Object? value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value);
+  return null;
 }

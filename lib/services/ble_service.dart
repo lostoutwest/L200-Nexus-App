@@ -336,7 +336,9 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
   Future<void> calibrateTilt() async {
     if (!isConnected) return;
     await _sendCommand(L200Protocol.calibrateTilt);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
     await refreshStatus();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
   }
 
   @override

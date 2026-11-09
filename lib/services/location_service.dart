@@ -47,28 +47,31 @@ class LocationService extends ChangeNotifier {
     }
 
     await _positionSubscription?.cancel();
-    _positionSubscription = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 10,
-      ),
-    ).listen(
-      (position) {
-        _lastPosition = position;
-        _error = null;
-        _notify();
-      },
-      onError: (e) {
-        _error = e.toString();
-        _notify();
-      },
-    );
+    _positionSubscription =
+        Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 0,
+          ),
+        ).listen(
+          (position) {
+            _lastPosition = position;
+            _error = null;
+            _notify();
+          },
+          onError: (e) {
+            _error = e.toString();
+            _notify();
+          },
+        );
   }
 
   Future<void> refresh() async {
     try {
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
       _lastPosition = pos;
       _error = null;

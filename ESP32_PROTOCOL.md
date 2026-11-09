@@ -7,7 +7,20 @@ BLE name: `L200-NEXUS`
 
 ## Canonical firmware pinout
 
-The standalone firmware uses active-low relay outputs on GPIO16 (lock), GPIO17 (unlock), GPIO18 (ignition), GPIO19 (starter), and GPIO21 (headlights). RGB data is GPIO22 using the SM16703P single-wire RGB protocol. Power the strip from its separate 24V supply, connect grounds together, and use a 5V logic-level buffer on DIN. Vehicle inputs are GPIO34 (engine), GPIO35 (battery), GPIO32 (door), and GPIO33 (ignition). The current remote firmware uses an MMA8452Q tilt sensor on I²C SDA GPIO25 and SCL GPIO26, detecting address `0x1C` or `0x1D`.
+The current firmware targets an ESP32-C6 DevKit-compatible board. Active-low
+relay outputs are GPIO18 (lock), GPIO19 (unlock), GPIO20 (ignition), GPIO21
+(starter), and GPIO22 (headlights); WS2812B RGB data is GPIO23. Vehicle
+inputs are battery ADC GPIO0, engine GPIO1, door GPIO2, and ignition GPIO3.
+The MMA8452Q and ADS1115 share I²C on SDA GPIO6 / SCL GPIO7. The ADS1115 at
+`0x48` reads intake coolant on A0, water-pump coolant on A1, and conditioned
+oil pressure on A2. A waterproof DS18B20 coolant-reference probe is on GPIO10.
+GPIO11 is reserved for a future cabin probe.
+
+The battery ADC uses a 100kΩ upper / 22kΩ lower divider to GPIO0, with
+automotive transient protection. Oil pressure uses the configured 10kΩ /
+20kΩ divider on ADS1115 A2. See the firmware's `docs/WIRING.md` for wiring
+and safety details. Do not connect vehicle voltage or an unconditioned 5V
+sender signal directly to an ESP32 or ADS1115 input.
 
 ## BLE (V1 backward compatible)
 
@@ -31,8 +44,20 @@ Returns JSON vehicle state (poll every 1s):
   "engine": false,
   "headlights": false,
   "battery": 12.7,
+  "batteryValid": true,
   "temp": 84,
-  "signal": -52
+  "intakeValid": true,
+  "water_temp": 86,
+  "waterPumpValid": true,
+  "waterPumpCalibrated": false,
+  "coolantReference": 85.5,
+  "coolantReferenceValid": true,
+  "signal": -52,
+  "oilPressure": 72.5,
+  "oilPressureValid": true,
+  "oilPressureAdcRaw": 2010,
+  "afr": null,
+  "afrValid": false
 }
 ```
 
@@ -51,6 +76,17 @@ Body: `{"command": "LOCK"}`
 - `IGNITION_OFF` - ignition off
 - `START_ENGINE` - crank starter
 - `STOP_ENGINE` - stop engine
+- `CALIBRATE_TILT` - save the current level position; available only with
+  ignition and engine off
+- `RGB AUTO` - resume automatic status lighting
+- `RGB OFF` - turn off manual lighting
+- `RGB COLOR <red> <green> <blue>` - set a solid RGB color (each channel 0-255)
+- `RGB EFFECT <solid|breathe|pulse|chase>` - set the manual color effect
+- `RGB BRIGHTNESS <0-80>` - set manual brightness
+- `RGB SPEED <1-10>` - set manual effect speed
+
+Manual RGB commands are rejected while ignition or engine is active. The
+firmware uses the WS2812B driver in GRB order with 120 pixels on GPIO23.
 
 ## Centralised action functions (ESP32 firmware)
 
@@ -70,12 +106,29 @@ void headlights(bool state);
 
 ESP32 sends JSON status every second on both transports.
 
-Tilt status fields are included when the sensor is available: `tiltPitch`, `tiltRoll`, `tiltValid`, and `tiltStatus` (`safe`, `warning`, `danger`, or `unavailable`). Send `CALIBRATE_TILT` while the vehicle is parked level and still to save the current position as level.
+Tilt status fields are included when the sensor is available: `tiltPitch`, `tiltRoll`, `tiltValid`, and `tiltStatus` (`safe`, `warning`, `danger`, or `unavailable`). `tiltCalibrationStatus` reports `not_attempted`, `ok`, `sensor_unavailable`, `sampling_failed`, or `save_failed`.
 The app reads this to update the live dashboard.
+
+Coolant telemetry uses `temp` for Coolant A (intake NTC A0) and `water_temp` for
+Coolant B (water-pump NTC A1). `intakeValid` and `waterPumpValid` control gauge availability;
+`waterPumpCalibrated: false` marks the provisional pump-sender curve. The
+separate `coolantReference` / `coolantReferenceValid` fields come from the
+DS18B20. Battery voltage is available only when `batteryValid` is true. Oil
+telemetry is reported in PSI with `oilPressureValid`. AFR fields (`afr` or
+`afrRatio`, plus `afrValid`) remain reserved for a future wideband controller;
+until implemented, the app displays `N/A`.
+
+BLE status is sent once per second as partial JSON notifications: one for
+vehicle/tilt state and separate sensor groups. The app merges the partial
+status maps. BLE payload delivery depends on the negotiated MTU; verify the
+connection with the target phone and controller.
 
 GPS shown in the app is supplied by the phone. The ESP32 does not provide independent GPS unless a separate GPS receiver is added.
 
 ## Safety
 
-All outputs default to safe/off state after reset or watchdog.
-Firmware reports sensed state where feedback exists, not echoed state.
+The firmware initializes relay outputs off after reset, but vehicle hardware
+and wiring must be tested separately. Engine-running state currently reflects
+the start command rather than engine feedback, and fault monitoring and
+authentication are not implemented. Do not rely on this firmware for engine
+protection or unattended vehicle operation.

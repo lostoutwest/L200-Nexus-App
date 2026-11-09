@@ -15,6 +15,10 @@ class AnalogGauge extends StatelessWidget {
     this.decimalPlaces = 0,
     this.warningFrom,
     this.warningUntil,
+    this.available = true,
+    this.showUnavailableNeedle = true,
+    this.showReadout = true,
+    this.scaleLabelSize = 8,
     super.key,
   });
 
@@ -27,16 +31,24 @@ class AnalogGauge extends StatelessWidget {
   final int decimalPlaces;
   final double? warningFrom;
   final double? warningUntil;
+  final bool available;
+  final bool showUnavailableNeedle;
+  final bool showReadout;
+  final double scaleLabelSize;
 
   @override
   Widget build(BuildContext context) {
-    final displayValue = '${value.toStringAsFixed(decimalPlaces)}$unit';
+    final displayValue = available
+        ? '${value.toStringAsFixed(decimalPlaces)}$unit'
+        : 'N/A';
     return Semantics(
       label: '$title $displayValue',
       child: AspectRatio(
         aspectRatio: 1,
         child: TweenAnimationBuilder<double>(
-          tween: Tween(end: value.clamp(minimum, maximum)),
+          tween: Tween(
+            end: available ? value.clamp(minimum, maximum) : minimum,
+          ),
           duration: const Duration(milliseconds: 650),
           curve: Curves.easeOutCubic,
           builder: (context, animatedValue, _) => Stack(
@@ -44,38 +56,43 @@ class AnalogGauge extends StatelessWidget {
             children: [
               CustomPaint(
                 painter: _AnalogGaugePainter(
-                  value: animatedValue,
+                  value: available || showUnavailableNeedle
+                      ? animatedValue
+                      : null,
                   minimum: minimum,
                   maximum: maximum,
                   majorDivisions: majorDivisions,
+                  scaleLabelSize: scaleLabelSize,
                   warningFrom: warningFrom,
                   warningUntil: warningUntil,
                 ),
               ),
-              Align(
-                alignment: const Alignment(0, -0.47),
-                child: Text(
-                  title.toUpperCase(),
-                  style: const TextStyle(
-                    color: AppColors.paleGold,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.4,
+              if (showReadout)
+                Align(
+                  alignment: const Alignment(0, -0.47),
+                  child: Text(
+                    title.toUpperCase(),
+                    style: const TextStyle(
+                      color: AppColors.paleGold,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.4,
+                    ),
                   ),
                 ),
-              ),
-              Align(
-                alignment: const Alignment(0, 0.50),
-                child: Text(
-                  displayValue,
-                  style: const TextStyle(
-                    color: Color(0xFFF2E9CD),
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
+              if (showReadout)
+                Align(
+                  alignment: const Alignment(0, 0.50),
+                  child: Text(
+                    displayValue,
+                    style: const TextStyle(
+                      color: Color(0xFFF2E9CD),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -90,14 +107,16 @@ class _AnalogGaugePainter extends CustomPainter {
     required this.minimum,
     required this.maximum,
     required this.majorDivisions,
+    required this.scaleLabelSize,
     required this.warningFrom,
     required this.warningUntil,
   });
 
-  final double value;
+  final double? value;
   final double minimum;
   final double maximum;
   final int majorDivisions;
+  final double scaleLabelSize;
   final double? warningFrom;
   final double? warningUntil;
 
@@ -112,7 +131,8 @@ class _AnalogGaugePainter extends CustomPainter {
     _paintBezel(canvas, center, radius);
     _paintWarningArc(canvas, center, radius);
     _paintTicks(canvas, center, radius);
-    _paintNeedle(canvas, center, radius);
+    final reading = value;
+    if (reading != null) _paintNeedle(canvas, center, radius, reading);
   }
 
   void _paintBezel(Canvas canvas, Offset center, double radius) {
@@ -218,9 +238,10 @@ class _AnalogGaugePainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: label,
-        style: const TextStyle(
-          color: Color(0xFFD8CFB4),
-          fontSize: 8,
+        style: TextStyle(
+          color: const Color(0xFFD8CFB4),
+          fontFamily: 'Roboto',
+          fontSize: scaleLabelSize,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -233,8 +254,16 @@ class _AnalogGaugePainter extends CustomPainter {
     );
   }
 
-  void _paintNeedle(Canvas canvas, Offset center, double radius) {
-    final fraction = ((value - minimum) / (maximum - minimum)).clamp(0.0, 1.0);
+  void _paintNeedle(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    double reading,
+  ) {
+    final fraction = ((reading - minimum) / (maximum - minimum)).clamp(
+      0.0,
+      1.0,
+    );
     final angle = _startAngle + (_sweepAngle * fraction);
     canvas.drawLine(
       _point(center, radius * 0.11, angle + math.pi),
@@ -256,6 +285,8 @@ class _AnalogGaugePainter extends CustomPainter {
       value != oldDelegate.value ||
       minimum != oldDelegate.minimum ||
       maximum != oldDelegate.maximum ||
+      majorDivisions != oldDelegate.majorDivisions ||
+      scaleLabelSize != oldDelegate.scaleLabelSize ||
       warningFrom != oldDelegate.warningFrom ||
       warningUntil != oldDelegate.warningUntil;
 }

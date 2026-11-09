@@ -123,19 +123,29 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
   }
 
   Future<void> _postCommand(String command) async {
-    if (_disposed) return;
+    if (_disposed) throw StateError('WiFi service is disposed');
+    late final http.Response response;
     try {
-      await http
+      response = await http
           .post(
             Uri.parse('$_baseUrl/api/command'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({'command': command}),
           )
           .timeout(_timeout);
-      _connected = true;
-    } catch (_) {
+    } catch (error) {
       _handleLostConnection();
+      rethrow;
     }
+    if (response.statusCode != 200) {
+      throw StateError(
+        'Command rejected (${response.statusCode}): ${response.body}',
+      );
+    }
+    _connected = true;
+    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    _vehicleState = VehicleState.fromJson(json, fallback: _vehicleState);
+    _updateEnginePhase();
   }
 
   @override
