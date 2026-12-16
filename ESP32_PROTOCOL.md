@@ -1,146 +1,35 @@
-# Controller profiles and secure command migration
+# L200 protocol 2 — NodeMCU-32S
 
-The matching NodeMCU-32S firmware contract is now protocol 2: see [firmware SECURITY.md](../L200-Nexus-Firmware/docs/SECURITY.md). Both repositories must use their corresponding safety branches until merged.
+Selected controller: NodeMCU-32S, classic ESP32. Companion firmware: [L200-Nexus-Firmware](https://github.com/lostoutwest/L200-Nexus-Firmware). ATEA is a separate app and firmware project assigned to ESP32-C6 Nano.
 
-App commands require a session device key, a fresh protocol-2 nonce and HMAC-SHA256. BLE requires encrypted authenticated bonding, MTU 517, notification acknowledgement matched by request_nonce, and periodic status. WiFi uses the same signed envelope. Legacy controllers are read-only from this app; plaintext actuator fallback is deliberately absent. A timeout is an unknown command outcome; no automatic retries.
+## Build and wiring
 
-NodeMCU-32S supports lock/unlock, ignition, start/stop and headlights only. START_ENGINE is disabled until verified neutral/clutch and engine-running inputs are configured. RGB and CALIBRATE_TILT return a visible unsupported-command error. Battery/coolant are unavailable and must not be shown as live values. Lock state confirms an accepted relay pulse, not a door-position sensor.
+Firmware environment: `nodemcu32s`, board `nodemcu-32s`. Use firmware `include/Config.h` and `docs/PINOUT.md`. The app connects by protocol and UUID; it does not assign physical pins.
 
-The historical ESP32-C6 profile below is a separate controller reference, not a description of the NodeMCU-32S firmware. Its implementation of protocol 2 has not been verified. Do not copy pin assignments across the two targets.
+| Function | GPIO |
+| --- | --- |
+| Lock / unlock | 16 / 17 |
+| Ignition / starter | 18 / 19 |
+| Headlights / RGB | 21 / 22 |
+| Engine-running input | 34 (externally conditioned; verification required) |
+| Battery input | 35 (acquisition unavailable) |
+| Door / ignition inputs | 32 / 33 (not established as live telemetry) |
+| MMA8452Q SDA / SCL | 25 / 26 |
 
----
+No C6 pin numbers, ADS1115 acquisition or digital temperature probe support are implied by this profile. Sensor additions need separate wiring, calibration and firmware work.
 
-# L200 ESP32 V2 Protocol
+## Transport contract
 
-The ESP32 runs both BLE and WiFi AP simultaneously.
+BLE device and WiFi SSID: `L200-NEXUS`. BLE service: `D7F0A100-3E91-4C25-9D8A-001122334455`; command/status characteristics use A101/A102 respectively. HTTP base: `http://192.168.4.1`.
 
-WiFi AP: `L200-NEXUS`; the historical shared password is retired. Secure firmware uses a per-device NVS password.
-BLE name: `L200-NEXUS`
+Read BLE status or GET `/api/status` for protocol 2 and a fresh 32-character hex nonce. Sign the UTF-8 bytes `L200-CMD-V2\n<nonce>\n<command>` using HMAC-SHA256 and the raw 32-byte per-device key. Send JSON fields `command`, `nonce`, `mac` (lowercase hexadecimal digest) by authenticated/encrypted BLE write or POST `/api/command`. Separators are LF bytes, with no trailing newline. No plaintext actuator fallback or automatic retries.
 
-## Canonical firmware pinout
+BLE requires bonding and authenticated encryption. Android negotiates MTU 517. Match command acknowledgements by `request_nonce` and check `ok`; a successful write alone does not confirm actuation. Periodic status does not replace acknowledgements. HTTP returns 401 for authentication failure and 409 for command rejection.
 
-The current firmware targets an ESP32-C6 DevKit-compatible board. Active-low
-relay outputs are GPIO18 (lock), GPIO19 (unlock), GPIO20 (ignition), GPIO21
-(starter), and GPIO22 (headlights); WS2812B RGB data is GPIO23. Vehicle
-inputs are battery ADC GPIO0, engine GPIO1, door GPIO2, and ignition GPIO3.
-The MMA8452Q and ADS1115 share I²C on SDA GPIO6 / SCL GPIO7. The ADS1115 at
-`0x48` reads intake coolant on A0, water-pump coolant on A1, and conditioned
-oil pressure on A2. A waterproof DS18B20 coolant-reference probe is on GPIO10.
-GPIO11 is reserved for a future cabin probe.
+Supported: LOCK, UNLOCK, IGNITION_ON, IGNITION_OFF, START_ENGINE, STOP_ENGINE, HEADLIGHT_ON, HEADLIGHT_OFF. RGB and CALIBRATE_TILT are unsupported by this firmware and must fail visibly. STATUS is a read, not an actuator command.
 
-The battery ADC uses a 100kΩ upper / 22kΩ lower divider to GPIO0, with
-automotive transient protection. Oil pressure uses the configured 10kΩ /
-20kΩ divider on ADS1115 A2. See the firmware's `docs/WIRING.md` for wiring
-and safety details. Do not connect vehicle voltage or an unconditioned 5V
-sender signal directly to an ESP32 or ADS1115 input.
+Credentials are per-device in NVS. Retrieve over trusted USB using `SHOW_DEVICE_CREDENTIALS`; enter the command key in Connection, pair with the device passkey, and use the device WiFi password. The key remains in app memory for the session.
 
-## BLE (V1 backward compatible)
+Battery/coolant are unavailable, not simulated. Respect engine_valid, remote_start_enabled, battery_valid and coolant_valid. GPIO34 feedback and remote starting remain gated pending verified engine sensing and neutral/clutch inputs. Retain independent ignition/key fallback; no app UI confirmation substitutes for hardware interlocks. See firmware docs/SECURITY.md.
 
-Service UUID: `D7F0A100-3E91-4C25-9D8A-001122334455`
-Command characteristic UUID: `D7F0A101-3E91-4C25-9D8A-001122334455`
-Status characteristic UUID: `D7F0A102-3E91-4C25-9D8A-001122334455`
-
-Write UTF-8 commands to the characteristic.
-
-## HTTP REST API (V2)
-
-Base URL: `http://192.168.4.1`
-
-### `GET /api/status`
-
-Returns JSON vehicle state (poll every 1s):
-
-```json
-{
-  "locked": true,
-  "engine": false,
-  "headlights": false,
-  "battery": 12.7,
-  "batteryValid": true,
-  "temp": 84,
-  "intakeValid": true,
-  "water_temp": 86,
-  "waterPumpValid": true,
-  "waterPumpCalibrated": false,
-  "coolantReference": 85.5,
-  "coolantReferenceValid": true,
-  "signal": -52,
-  "oilPressure": 72.5,
-  "oilPressureValid": true,
-  "oilPressureAdcRaw": 2010,
-  "afr": null,
-  "afrValid": false
-}
-```
-
-### `POST /api/command`
-
-Body: `{"command": "LOCK"}`
-
-## Commands (BLE + HTTP)
-
-- `STATUS` - read current state
-- `LOCK` - lock doors
-- `UNLOCK` - unlock doors
-- `HEADLIGHT_ON` - headlights on
-- `HEADLIGHT_OFF` - headlights off
-- `IGNITION_ON` - ignition on
-- `IGNITION_OFF` - ignition off
-- `START_ENGINE` - crank starter
-- `STOP_ENGINE` - stop engine
-- `CALIBRATE_TILT` - save the current level position; available only with
-  ignition and engine off
-- `RGB AUTO` - resume automatic status lighting
-- `RGB OFF` - turn off manual lighting
-- `RGB COLOR <red> <green> <blue>` - set a solid RGB color (each channel 0-255)
-- `RGB EFFECT <solid|breathe|pulse|chase>` - set the manual color effect
-- `RGB BRIGHTNESS <0-80>` - set manual brightness
-- `RGB SPEED <1-10>` - set manual effect speed
-
-Manual RGB commands are rejected while ignition or engine is active. The
-firmware uses the WS2812B driver in GRB order with 120 pixels on GPIO23.
-
-## Centralised action functions (ESP32 firmware)
-
-All transports call the same functions:
-
-```cpp
-void lockDoors();
-void unlockDoors();
-void ignitionOn();
-void ignitionOff();
-void startEngine();
-void stopEngine();
-void headlights(bool state);
-```
-
-## Status broadcast
-
-ESP32 sends JSON status every second on both transports.
-
-Tilt status fields are included when the sensor is available: `tiltPitch`, `tiltRoll`, `tiltValid`, and `tiltStatus` (`safe`, `warning`, `danger`, or `unavailable`). `tiltCalibrationStatus` reports `not_attempted`, `ok`, `sensor_unavailable`, `sampling_failed`, or `save_failed`.
-The app reads this to update the live dashboard.
-
-Coolant telemetry uses `temp` for Coolant A (intake NTC A0) and `water_temp` for
-Coolant B (water-pump NTC A1). `intakeValid` and `waterPumpValid` control gauge availability;
-`waterPumpCalibrated: false` marks the provisional pump-sender curve. The
-separate `coolantReference` / `coolantReferenceValid` fields come from the
-DS18B20. Battery voltage is available only when `batteryValid` is true. Oil
-telemetry is reported in PSI with `oilPressureValid`. AFR fields (`afr` or
-`afrRatio`, plus `afrValid`) remain reserved for a future wideband controller;
-until implemented, the app displays `N/A`.
-
-BLE status is sent once per second as partial JSON notifications: one for
-vehicle/tilt state and separate sensor groups. The app merges the partial
-status maps. BLE payload delivery depends on the negotiated MTU; verify the
-connection with the target phone and controller.
-
-GPS shown in the app is supplied by the phone. The ESP32 does not provide independent GPS unless a separate GPS receiver is added.
-
-## Safety
-
-The firmware initializes relay outputs off after reset, but vehicle hardware
-and wiring must be tested separately. Engine-running state currently reflects
-the start command rather than engine feedback, and fault monitoring and
-authentication are not implemented. Do not rely on this firmware for engine
-protection or unattended vehicle operation.
+Historical C6 material is preserved in docs/ESP32_C6_REFERENCE_RETIRED.md and must not be used to wire or flash the selected L200 controller.
