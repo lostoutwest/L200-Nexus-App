@@ -1,12 +1,13 @@
 # L200 Nexus
 
-Flutter app for a 1981 Mitsubishi L200 with an ESP32-C6 Nano controller.
+Flutter app for a 1981 Mitsubishi L200 with an NodeMCU-32S (classic ESP32) controller.
 
 ## Working copies
 
-- App root is this repository. Controller reference is ../L200-Nexus-Firmware-ads.
+- App root is this repository. Controller reference is ../L200-Nexus-Firmware.
 - Preserve uncommitted work and existing BLE, Wi-Fi, vehicle controls, RGB, tilt and GPS functionality.
-- Verify the exact Nano carrier before assigning physical header positions.
+- L200 is assigned to NodeMCU-32S; ATEA is assigned to ESP32-C6 Nano. Never interchange their firmware or GPIO maps.
+- Use firmware Config.h and docs/PINOUT.md for GPIO assignments; verify physical wiring before flashing.
 - Firmware changes and flashing require explicit approval. Do not delete legacy folders without reviewing unique work.
 
 ## Heritage driving dashboard

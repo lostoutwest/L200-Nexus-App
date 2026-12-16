@@ -1,8 +1,14 @@
 ## Safety hardening candidate
 
+## Selected controller
+
+L200 app: NodeMCU-32S controller, protocol 2. The existing security APK uses this protocol; documentation alignment does not require rebuilding it.
+
+Hardware allocation: L200 → NodeMCU-32S; ATEA → ESP32-C6 Nano. Apps are project-specific; neither board nor APK is interchangeable with the other project. Verify chip identity and wiring before writing firmware.
+
 Commands now require protocol 2, a per-device session key, and controller acknowledgements. Enter the 64-character key from trusted USB provisioning in Connection; it is kept in memory only. Use the device-specific BLE pairing passkey and WiFi password. Plaintext actuator fallback is removed. Start and stop require explicit confirmation; controller-side hardware interlocks remain mandatory.
 
-See [ESP32_PROTOCOL.md](ESP32_PROTOCOL.md) for the separate NodeMCU-32S and ESP32-C6 profiles. The C6 profile is not verified for secure protocol 2. Unsupported controls fail visibly. No change here supplies a physical ignition latch, neutral switch or conditioned running signal.
+See [ESP32_PROTOCOL.md](ESP32_PROTOCOL.md) for the selected NodeMCU-32S profile. The previous C6 material is archived and is not a supported L200 target. Unsupported controls fail visibly. No change here supplies a physical ignition latch, neutral switch or conditioned running signal.
 
 The control dashboard remains in one screen; a larger widget refactor is deferred from this safety patch. HTTP commands are signed, but telemetry responses are not authenticated; physical safety must not depend on them. Full Bluetooth and vehicle testing is still required.
 
