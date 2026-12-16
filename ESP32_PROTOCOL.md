@@ -1,8 +1,20 @@
+# Controller profiles and secure command migration
+
+The matching NodeMCU-32S firmware contract is now protocol 2: see [firmware SECURITY.md](../L200-Nexus-Firmware/docs/SECURITY.md). Both repositories must use their corresponding safety branches until merged.
+
+App commands require a session device key, a fresh protocol-2 nonce and HMAC-SHA256. BLE requires encrypted authenticated bonding, MTU 517, notification acknowledgement matched by request_nonce, and periodic status. WiFi uses the same signed envelope. Legacy controllers are read-only from this app; plaintext actuator fallback is deliberately absent. A timeout is an unknown command outcome; no automatic retries.
+
+NodeMCU-32S supports lock/unlock, ignition, start/stop and headlights only. START_ENGINE is disabled until verified neutral/clutch and engine-running inputs are configured. RGB and CALIBRATE_TILT return a visible unsupported-command error. Battery/coolant are unavailable and must not be shown as live values. Lock state confirms an accepted relay pulse, not a door-position sensor.
+
+The historical ESP32-C6 profile below is a separate controller reference, not a description of the NodeMCU-32S firmware. Its implementation of protocol 2 has not been verified. Do not copy pin assignments across the two targets.
+
+---
+
 # L200 ESP32 V2 Protocol
 
 The ESP32 runs both BLE and WiFi AP simultaneously.
 
-WiFi AP: `L200-NEXUS` (password: `L200Nexus`)
+WiFi AP: `L200-NEXUS`; the historical shared password is retired. Secure firmware uses a per-device NVS password.
 BLE name: `L200-NEXUS`
 
 ## Canonical firmware pinout

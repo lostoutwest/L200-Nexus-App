@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/vehicle_state.dart';
 import '../protocol/l200_protocol.dart';
+import '../protocol/command_auth.dart';
 import 'vehicle_service.dart';
 
 class WifiVehicleService extends ChangeNotifier implements VehicleService {
@@ -22,6 +23,7 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
   EnginePhase _enginePhase = EnginePhase.off;
   Timer? _statusTimer;
   Timer? _retryTimer;
+  bool _commandBusy = false;
 
   @override
   bool get isConnected => _connected;
@@ -96,6 +98,7 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
           _retryTimer?.cancel();
         }
         _updateEnginePhase();
+        if (json['cranking'] == true) _enginePhase = EnginePhase.cranking;
         _notify();
       } else {
         _handleLostConnection();
@@ -124,41 +127,57 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
 
   Future<void> _postCommand(String command) async {
     if (_disposed) throw StateError('WiFi service is disposed');
-    late final http.Response response;
+    if (_commandBusy) throw StateError('Wait for the current command');
+    _commandBusy = true;
     try {
-      response = await http
-          .post(
-            Uri.parse('$_baseUrl/api/command'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'command': command}),
-          )
+      final snapshot = await http
+          .get(Uri.parse('$_baseUrl/api/status'))
           .timeout(_timeout);
-    } catch (error) {
-      _handleLostConnection();
-      rethrow;
-    }
-    if (response.statusCode != 200) {
-      throw StateError(
-        'Command rejected (${response.statusCode}): ${response.body}',
+      if (snapshot.statusCode != 200) {
+        throw StateError('Cannot read controller challenge');
+      }
+      final envelope = CommandAuth.envelope(
+        command,
+        jsonDecode(snapshot.body) as Map<String, dynamic>,
       );
+      late final http.Response response;
+      try {
+        response = await http
+            .post(
+              Uri.parse('$_baseUrl/api/command'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode(envelope),
+            )
+            .timeout(_timeout);
+      } catch (error) {
+        _handleLostConnection();
+        rethrow;
+      }
+      if (response.statusCode != 200) {
+        throw StateError(
+          'Command rejected (${response.statusCode}): ${response.body}',
+        );
+      }
+      _connected = true;
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      _vehicleState = VehicleState.fromJson(json, fallback: _vehicleState);
+      _updateEnginePhase();
+      if (json['cranking'] == true) _enginePhase = EnginePhase.cranking;
+      _notify();
+    } finally {
+      _commandBusy = false;
     }
-    _connected = true;
-    final json = jsonDecode(response.body) as Map<String, dynamic>;
-    _vehicleState = VehicleState.fromJson(json, fallback: _vehicleState);
-    _updateEnginePhase();
   }
 
   @override
   Future<void> lockDoors() async {
     await _postCommand(L200Protocol.lock);
-    _vehicleState = _vehicleState.copyWith(locked: true);
     _notify();
   }
 
   @override
   Future<void> unlockDoors() async {
     await _postCommand(L200Protocol.unlock);
-    _vehicleState = _vehicleState.copyWith(locked: false);
     _notify();
   }
 
@@ -176,7 +195,6 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
 
   @override
   Future<void> startEngine() async {
-    _enginePhase = EnginePhase.cranking;
     _notify();
     await _postCommand(L200Protocol.startEngine);
   }
@@ -184,8 +202,6 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
   @override
   Future<void> stopEngine() async {
     await _postCommand(L200Protocol.stopEngine);
-    _enginePhase = EnginePhase.off;
-    _notify();
   }
 
   @override
@@ -193,7 +209,6 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
     await _postCommand(
       state ? L200Protocol.headlightsOn : L200Protocol.headlightsOff,
     );
-    _vehicleState = _vehicleState.copyWith(headlightsOn: state);
     _notify();
   }
 

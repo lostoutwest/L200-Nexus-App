@@ -141,26 +141,46 @@ class VehicleServiceProvider extends ChangeNotifier implements VehicleService {
   }
 
   @override
-  Future<void> refreshStatus() => _activeService?.refreshStatus() ?? Future.value();
+  Future<void> refreshStatus() =>
+      _activeService?.refreshStatus() ??
+      Future<void>.error(StateError('Truck is disconnected'));
 
   @override
-  Future<void> lockDoors() => _activeService?.lockDoors() ?? Future.value();
+  Future<void> lockDoors() =>
+      _activeService?.lockDoors() ??
+      Future<void>.error(StateError('Truck is disconnected'));
   @override
-  Future<void> unlockDoors() => _activeService?.unlockDoors() ?? Future.value();
+  Future<void> unlockDoors() =>
+      _activeService?.unlockDoors() ??
+      Future<void>.error(StateError('Truck is disconnected'));
   @override
-  Future<void> ignitionOn() => _activeService?.ignitionOn() ?? Future.value();
+  Future<void> ignitionOn() =>
+      _activeService?.ignitionOn() ??
+      Future<void>.error(StateError('Truck is disconnected'));
   @override
-  Future<void> ignitionOff() => _activeService?.ignitionOff() ?? Future.value();
+  Future<void> ignitionOff() =>
+      _activeService?.ignitionOff() ??
+      Future<void>.error(StateError('Truck is disconnected'));
   @override
-  Future<void> startEngine() => _activeService?.startEngine() ?? Future.value();
+  Future<void> startEngine() =>
+      _activeService?.startEngine() ??
+      Future<void>.error(StateError('Truck is disconnected'));
   @override
-  Future<void> stopEngine() => _activeService?.stopEngine() ?? Future.value();
+  Future<void> stopEngine() =>
+      _activeService?.stopEngine() ??
+      Future<void>.error(StateError('Truck is disconnected'));
   @override
-  Future<void> headlights(bool state) => _activeService?.headlights(state) ?? Future.value();
+  Future<void> headlights(bool state) =>
+      _activeService?.headlights(state) ??
+      Future<void>.error(StateError('Truck is disconnected'));
   @override
-  Future<void> calibrateTilt() => _activeService?.calibrateTilt() ?? Future.value();
+  Future<void> calibrateTilt() =>
+      _activeService?.calibrateTilt() ??
+      Future<void>.error(StateError('Truck is disconnected'));
   @override
-  Future<void> rgbCommand(String command) => _activeService?.rgbCommand(command) ?? Future.value();
+  Future<void> rgbCommand(String command) =>
+      _activeService?.rgbCommand(command) ??
+      Future<void>.error(StateError('Truck is disconnected'));
 
   BleVehicleService? get bleService => _bleService;
   WifiVehicleService? get wifiService => _wifiService;

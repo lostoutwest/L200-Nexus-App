@@ -83,7 +83,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (!_service.isConnected) return;
     try {
       await _service.rgbCommand(command);
-    } on Exception catch (error) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -696,9 +696,9 @@ class _DashboardScreenState extends State<DashboardScreen>
               onPressed: controlsEnabled
                   ? () {
                       if (vehicle.locked) {
-                        _service.unlockDoors();
+                        _runCommand(_service.unlockDoors);
                       } else {
-                        _service.lockDoors();
+                        _runCommand(_service.lockDoors);
                       }
                     }
                   : null,
@@ -712,7 +712,9 @@ class _DashboardScreenState extends State<DashboardScreen>
               icon: Icons.lightbulb_outline,
               glowColor: vehicle.headlightsOn ? const Color(0xFFFFD83D) : null,
               onPressed: controlsEnabled
-                  ? () => _service.headlights(!vehicle.headlightsOn)
+                  ? () => _runCommand(
+                      () => _service.headlights(!vehicle.headlightsOn),
+                    )
                   : null,
             ),
           ),
@@ -720,19 +722,17 @@ class _DashboardScreenState extends State<DashboardScreen>
         Expanded(
           child: Center(
             child: DashSwitchButton(
-              label: phase == EnginePhase.running
-                  ? 'IGNITION OFF'
-                  : 'IGNITION ON',
+              label: vehicle.ignition ? 'IGNITION OFF' : 'IGNITION ON',
               icon: Icons.power_settings_new,
               glowColor: phase == EnginePhase.running
                   ? const Color(0xFF6FA35C)
                   : null,
               onPressed: controlsEnabled
                   ? () {
-                      if (phase == EnginePhase.running) {
-                        _service.ignitionOff();
+                      if (vehicle.ignition) {
+                        _handleEngineAction(stop: true);
                       } else {
-                        _service.ignitionOn();
+                        _runCommand(_service.ignitionOn);
                       }
                     }
                   : null,
@@ -744,6 +744,10 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _engineControl(bool controlsEnabled, EnginePhase phase) {
+    final state = _service.vehicleState;
+    controlsEnabled =
+        controlsEnabled &&
+        (phase == EnginePhase.running || state.remoteStartEnabled);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(1.5),
@@ -816,6 +820,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                         Text(
                           phase == EnginePhase.running
                               ? 'STOP ENGINE'
+                              : !state.engineRunningValid
+                              ? 'ENGINE STATE UNKNOWN'
+                              : !state.remoteStartEnabled
+                              ? 'START DISABLED'
                               : 'START ENGINE',
                           style: TextStyle(
                             color: phase == EnginePhase.running
@@ -835,12 +843,43 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  void _handleEngineAction() {
-    final phase = _service.enginePhase;
-    if (phase == EnginePhase.running) {
-      _service.stopEngine();
-    } else {
-      _service.startEngine();
+  Future<void> _runCommand(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Command failed: $error')));
+      }
+    }
+  }
+
+  Future<void> _handleEngineAction({bool? stop}) async {
+    final stopping = stop ?? _service.enginePhase == EnginePhase.running;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(stopping ? 'Stop engine?' : 'Start engine?'),
+        content: Text(
+          stopping
+              ? 'This will switch off ignition. Confirm the truck is parked.'
+              : 'Confirm the truck is parked, in neutral and clear of people. The controller must also pass its hardware interlocks.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('CANCEL'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(stopping ? 'STOP' : 'START'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _runCommand(stopping ? _service.stopEngine : _service.startEngine);
     }
   }
 }

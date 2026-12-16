@@ -25,6 +25,8 @@ class VehicleState {
     this.coolantReference = 0,
     this.coolantReferenceValid = false,
     this.batteryVoltageValid = false,
+    this.engineRunningValid = false,
+    this.remoteStartEnabled = false,
     this.receivedAt,
   });
 
@@ -34,6 +36,8 @@ class VehicleState {
       temperatureCelsius = 0,
       waterTemperature = 0,
       engineRunning = false,
+      engineRunningValid = false,
+      remoteStartEnabled = false,
       ignition = false,
       headlightsOn = false,
       signalRssi = 0,
@@ -63,6 +67,8 @@ class VehicleState {
   final double temperatureCelsius;
   final double waterTemperature;
   final bool engineRunning;
+  final bool engineRunningValid;
+  final bool remoteStartEnabled;
   final bool ignition;
   final bool headlightsOn;
   final int signalRssi;
@@ -93,8 +99,11 @@ class VehicleState {
     final batteryValue = _number(json['battery']) ?? _number(json['voltage']);
     final battery = batteryValue ?? fallback.batteryVoltage;
     final waterTemperature =
-        _number(json['water_temp']) ?? _number(json['water_temperature']);
+        _number(json['coolant']) ??
+        _number(json['water_temp']) ??
+        _number(json['water_temperature']);
     final intakeTemperature =
+        _number(json['coolant']) ??
         _number(json['temp']) ??
         _number(json['engine_temp']) ??
         _number(json['engine_temperature']) ??
@@ -108,12 +117,16 @@ class VehicleState {
       receivedAt: DateTime.now(),
       locked: json['locked'] as bool? ?? fallback.locked,
       batteryVoltage: battery,
-      batteryVoltageValid: json.containsKey('batteryValid')
+      batteryVoltageValid: json['battery_valid'] == false
+          ? false
+          : json.containsKey('batteryValid')
           ? json['batteryValid'] as bool? ?? false
           : batteryValue != null || fallback.batteryVoltageValid,
       waterTemperature: waterTemperature ?? fallback.waterTemperature,
       temperatureCelsius: intakeTemperature ?? fallback.temperatureCelsius,
       engineRunning: json['engine'] as bool? ?? fallback.engineRunning,
+      engineRunningValid: json['engine_valid'] as bool? ?? false,
+      remoteStartEnabled: json['remote_start_enabled'] as bool? ?? false,
       ignition: json['ignition'] as bool? ?? fallback.ignition,
       headlightsOn: json['headlights'] as bool? ?? fallback.headlightsOn,
       signalRssi: json['signal'] as int? ?? fallback.signalRssi,
@@ -155,10 +168,14 @@ class VehicleState {
           diagnostics['afrValid'] as bool? ??
           fallback.afrValid,
       diagnostics: diagnostics,
-      waterTemperatureValid: json.containsKey('waterPumpValid')
+      waterTemperatureValid: json['coolant_valid'] == false
+          ? false
+          : json.containsKey('waterPumpValid')
           ? json['waterPumpValid'] as bool? ?? false
           : waterTemperature != null || fallback.waterTemperatureValid,
-      temperatureValid: json.containsKey('intakeValid')
+      temperatureValid: json['coolant_valid'] == false
+          ? false
+          : json.containsKey('intakeValid')
           ? json['intakeValid'] as bool? ?? false
           : intakeTemperature != null || fallback.temperatureValid,
       waterTemperatureCalibrated:
@@ -183,6 +200,8 @@ class VehicleState {
     'coolantReference': coolantReference,
     'coolantReferenceValid': coolantReferenceValid,
     'engine': engineRunning,
+    'engine_valid': engineRunningValid,
+    'remote_start_enabled': remoteStartEnabled,
     'ignition': ignition,
     'headlights': headlightsOn,
     'signal': signalRssi,
@@ -205,6 +224,8 @@ class VehicleState {
     double? temperatureCelsius,
     double? waterTemperature,
     bool? engineRunning,
+    bool? engineRunningValid,
+    bool? remoteStartEnabled,
     bool? ignition,
     bool? headlightsOn,
     int? signalRssi,
@@ -234,6 +255,8 @@ class VehicleState {
       temperatureCelsius: temperatureCelsius ?? this.temperatureCelsius,
       waterTemperature: waterTemperature ?? this.waterTemperature,
       engineRunning: engineRunning ?? this.engineRunning,
+      engineRunningValid: engineRunningValid ?? this.engineRunningValid,
+      remoteStartEnabled: remoteStartEnabled ?? this.remoteStartEnabled,
       ignition: ignition ?? this.ignition,
       headlightsOn: headlightsOn ?? this.headlightsOn,
       signalRssi: signalRssi ?? this.signalRssi,

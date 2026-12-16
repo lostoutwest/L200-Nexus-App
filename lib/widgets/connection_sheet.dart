@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_blue_plus/flutter_blue_plus.dart' show FlutterBluePlus, ScanResult, BluetoothDevice;
+import 'package:flutter_blue_plus/flutter_blue_plus.dart'
+    show FlutterBluePlus, ScanResult, BluetoothDevice;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../services/service_provider.dart';
+import '../protocol/command_auth.dart';
 import '../theme/app_theme.dart';
 
 class ConnectionSheet extends StatefulWidget {
@@ -20,6 +22,7 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
   late final VehicleServiceProvider _provider;
   List<ScanResult> _bleDevices = [];
   bool _isScanning = false;
+  final _commandKey = TextEditingController();
   StreamSubscription<List<ScanResult>>? _scanSubscription;
 
   @override
@@ -31,6 +34,7 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
 
   @override
   void dispose() {
+    _commandKey.dispose();
     _provider.removeListener(_onProviderUpdate);
     _scanSubscription?.cancel();
     _bleDevices = [];
@@ -48,10 +52,7 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
     });
 
     try {
-      await [
-        Permission.bluetoothScan,
-        Permission.bluetoothConnect,
-      ].request();
+      await [Permission.bluetoothScan, Permission.bluetoothConnect].request();
     } catch (_) {}
 
     await FlutterBluePlus.stopScan();
@@ -62,7 +63,8 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
         final name = r.device.platformName.isNotEmpty
             ? r.device.platformName
             : r.advertisementData.advName;
-        if (name.isNotEmpty && !_bleDevices.any((d) => d.device.remoteId == r.device.remoteId)) {
+        if (name.isNotEmpty &&
+            !_bleDevices.any((d) => d.device.remoteId == r.device.remoteId)) {
           setState(() => _bleDevices.add(r));
         }
       }
@@ -108,7 +110,8 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
             children: [
               Center(
                 child: Container(
-                  width: 40, height: 4,
+                  width: 40,
+                  height: 4,
                   decoration: BoxDecoration(
                     color: AppColors.gold.withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(2),
@@ -134,6 +137,32 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
               ),
               const SizedBox(height: 20),
 
+              TextField(
+                controller: _commandKey,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(
+                  labelText: 'Device command key (64 hex characters)',
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  try {
+                    CommandAuth.configure(_commandKey.text);
+                    _commandKey.clear();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Device key set for this session'),
+                      ),
+                    );
+                  } catch (error) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('$error')));
+                  }
+                },
+                child: const Text('SET DEVICE KEY'),
+              ),
               // BLE section
               Row(
                 children: [
@@ -152,7 +181,10 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   ),
                   if (ble != null)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: ble.isConnected
                             ? Colors.greenAccent.withValues(alpha: 0.15)
@@ -169,7 +201,9 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: ble.isConnected ? Colors.greenAccent : Colors.redAccent,
+                          color: ble.isConnected
+                              ? Colors.greenAccent
+                              : Colors.redAccent,
                         ),
                       ),
                     ),
@@ -183,8 +217,12 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                       onPressed: _isScanning ? null : _scanBle,
                       icon: _isScanning
                           ? const SizedBox(
-                              width: 14, height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.gold),
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.gold,
+                              ),
                             )
                           : const Icon(Icons.search, size: 16),
                       label: Text(_isScanning ? 'Scanning...' : 'Scan'),
@@ -217,12 +255,18 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   return Container(
                     margin: const EdgeInsets.only(bottom: 6),
                     decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.gold.withValues(alpha: 0.25)),
+                      border: Border.all(
+                        color: AppColors.gold.withValues(alpha: 0.25),
+                      ),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: ListTile(
                       dense: true,
-                      leading: const Icon(Icons.bluetooth_connected, color: AppColors.gold, size: 20),
+                      leading: const Icon(
+                        Icons.bluetooth_connected,
+                        color: AppColors.gold,
+                        size: 20,
+                      ),
                       title: Text(
                         name,
                         style: const TextStyle(
@@ -233,11 +277,20 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                       ),
                       subtitle: Text(
                         '${d.rssi} dBm',
-                        style: const TextStyle(color: Color(0xFF9E967D), fontSize: 11),
+                        style: const TextStyle(
+                          color: Color(0xFF9E967D),
+                          fontSize: 11,
+                        ),
                       ),
                       trailing: TextButton(
                         onPressed: () => _connectBle(d.device),
-                        child: const Text('CONNECT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                        child: const Text(
+                          'CONNECT',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
                     ),
                   );
@@ -264,7 +317,10 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   ),
                   if (wifi != null)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: wifi.isConnected
                             ? Colors.greenAccent.withValues(alpha: 0.15)
@@ -281,7 +337,9 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: wifi.isConnected ? Colors.greenAccent : Colors.redAccent,
+                          color: wifi.isConnected
+                              ? Colors.greenAccent
+                              : Colors.redAccent,
                         ),
                       ),
                     ),
@@ -291,17 +349,27 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.gold.withValues(alpha: 0.2)),
+                  border: Border.all(
+                    color: AppColors.gold.withValues(alpha: 0.2),
+                  ),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline, size: 16, color: Color(0xFF9E967D)),
+                    const Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: Color(0xFF9E967D),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Connect your phone to the "L200-NEXUS" WiFi network.\nPassword: L200Nexus',
-                        style: const TextStyle(color: Color(0xFF9E967D), fontSize: 12, height: 1.4),
+                        'Connect your phone to the "L200-NEXUS" WiFi network.\nUse the per-device WiFi password supplied during USB setup.',
+                        style: const TextStyle(
+                          color: Color(0xFF9E967D),
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
                       ),
                     ),
                   ],
@@ -314,11 +382,21 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   onPressed: () => Navigator.pop(context),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.gold,
-                    side: BorderSide(color: AppColors.gold.withValues(alpha: 0.5)),
+                    side: BorderSide(
+                      color: AppColors.gold.withValues(alpha: 0.5),
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
-                  child: const Text('DONE', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.5)),
+                  child: const Text(
+                    'DONE',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
                 ),
               ),
             ],
