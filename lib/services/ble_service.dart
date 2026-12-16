@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../models/vehicle_state.dart';
 import '../protocol/l200_protocol.dart';
+import '../protocol/command_auth.dart';
 import 'vehicle_service.dart';
 
 enum BleConnectionPhase {
@@ -33,6 +34,9 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
   StreamSubscription<BluetoothConnectionState>? _connectionSubscription;
   StreamSubscription<List<int>>? _notificationSubscription;
   Timer? _reconnectTimer;
+  Completer<Map<String, dynamic>>? _commandReply;
+  String? _requestNonce;
+  bool _commandBusy = false;
   bool _connecting = false;
   bool _disposed = false;
   bool _hasConnected = false;
@@ -136,6 +140,10 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
         throw StateError('L200 command or status characteristic was not found');
       }
 
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await device.createBond();
+        await device.requestMtu(517);
+      }
       await _setupNotifications();
 
       await _connectionSubscription?.cancel();
@@ -210,8 +218,14 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
   void _onNotificationReceived(List<int> data) {
     try {
       final json = jsonDecode(utf8.decode(data)) as Map<String, dynamic>;
+      if (json['request_nonce'] == _requestNonce &&
+          _commandReply != null &&
+          !_commandReply!.isCompleted) {
+        _commandReply!.complete(json);
+      }
       _vehicleState = VehicleState.fromJson(json, fallback: _vehicleState);
       _updateEnginePhase();
+      if (json['cranking'] == true) _enginePhase = EnginePhase.cranking;
       _notify();
     } catch (_) {}
   }
@@ -242,13 +256,42 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
 
   Future<void> _sendCommand(String command) async {
     final characteristic = _commandCharacteristic;
-    if (!isConnected || characteristic == null) return;
-    await characteristic.write(utf8.encode(command), withoutResponse: false);
+    final status = _statusCharacteristic;
+    if (!isConnected || characteristic == null || status == null) {
+      throw StateError('Truck is disconnected');
+    }
+    if (_commandBusy) throw StateError('Wait for the current command');
+    _commandBusy = true;
+    try {
+      final snapshot =
+          jsonDecode(utf8.decode(await status.read())) as Map<String, dynamic>;
+      final envelope = CommandAuth.envelope(command, snapshot);
+      _requestNonce = envelope['nonce'] as String;
+      _commandReply = Completer<Map<String, dynamic>>();
+      await characteristic.write(
+        utf8.encode(jsonEncode(envelope)),
+        withoutResponse: false,
+      );
+      final reply = await _commandReply!.future.timeout(
+        const Duration(seconds: 4),
+      );
+      if (reply['ok'] != true) {
+        throw StateError(
+          'Controller rejected $command: unsupported command or safety interlock',
+        );
+      }
+    } finally {
+      _commandReply = null;
+      _requestNonce = null;
+      _commandBusy = false;
+    }
   }
 
   @override
   Future<void> refreshStatus() async {
-    await _sendCommand(L200Protocol.status);
+    final status = _statusCharacteristic;
+    if (!isConnected || status == null) return;
+    _onNotificationReceived(await status.read());
   }
 
   void _updateEnginePhase() {
@@ -260,87 +303,23 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
   }
 
   @override
-  Future<void> lockDoors() async {
-    if (!isConnected) return;
-    try {
-      await _sendCommand(L200Protocol.lock);
-      _vehicleState = _vehicleState.copyWith(locked: true);
-      _notify();
-    } catch (_) {}
-  }
-
+  Future<void> lockDoors() => _sendCommand(L200Protocol.lock);
   @override
-  Future<void> unlockDoors() async {
-    if (!isConnected) return;
-    try {
-      await _sendCommand(L200Protocol.unlock);
-      _vehicleState = _vehicleState.copyWith(locked: false);
-      _notify();
-    } catch (_) {}
-  }
-
+  Future<void> unlockDoors() => _sendCommand(L200Protocol.unlock);
   @override
-  Future<void> ignitionOn() async {
-    if (!isConnected) return;
-    try {
-      await _sendCommand(L200Protocol.ignitionOn);
-      _notify();
-    } catch (_) {}
-  }
-
+  Future<void> ignitionOn() => _sendCommand(L200Protocol.ignitionOn);
   @override
-  Future<void> ignitionOff() async {
-    if (!isConnected) return;
-    try {
-      await _sendCommand(L200Protocol.ignitionOff);
-      _notify();
-    } catch (_) {}
-  }
-
+  Future<void> ignitionOff() => _sendCommand(L200Protocol.ignitionOff);
   @override
-  Future<void> startEngine() async {
-    if (!isConnected) return;
-    _enginePhase = EnginePhase.cranking;
-    _notify();
-    try {
-      await _sendCommand(L200Protocol.startEngine);
-    } catch (_) {
-      _enginePhase = EnginePhase.off;
-      _notify();
-    }
-  }
-
+  Future<void> startEngine() => _sendCommand(L200Protocol.startEngine);
   @override
-  Future<void> stopEngine() async {
-    if (!isConnected) return;
-    try {
-      await _sendCommand(L200Protocol.stopEngine);
-      _enginePhase = EnginePhase.off;
-      _notify();
-    } catch (_) {}
-  }
-
+  Future<void> stopEngine() => _sendCommand(L200Protocol.stopEngine);
   @override
-  Future<void> headlights(bool state) async {
-    if (!isConnected) return;
-    try {
-      await _sendCommand(
-        state ? L200Protocol.headlightsOn : L200Protocol.headlightsOff,
-      );
-      _vehicleState = _vehicleState.copyWith(headlightsOn: state);
-      _notify();
-    } catch (_) {}
-  }
-
+  Future<void> headlights(bool state) => _sendCommand(
+    state ? L200Protocol.headlightsOn : L200Protocol.headlightsOff,
+  );
   @override
-  Future<void> calibrateTilt() async {
-    if (!isConnected) return;
-    await _sendCommand(L200Protocol.calibrateTilt);
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-    await refreshStatus();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-  }
-
+  Future<void> calibrateTilt() => _sendCommand(L200Protocol.calibrateTilt);
   @override
   Future<void> rgbCommand(String command) => _sendCommand(command);
 

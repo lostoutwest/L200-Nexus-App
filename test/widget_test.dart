@@ -52,12 +52,50 @@ void main() {
     expect(find.text('LIGHTS ON'), findsOneWidget);
     expect(find.text('IGNITION ON'), findsOneWidget);
     await tester.scrollUntilVisible(
+      find.text('ENGINE STATE UNKNOWN'),
+      500,
+      scrollable: find.byType(Scrollable),
+    );
+    expect(find.text('ENGINE STATE UNKNOWN'), findsOneWidget);
+
+    service.dispose();
+  });
+
+  testWidgets('start requires confirmation and reports controller rejection', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _ConnectedVehicleService(
+      state: const VehicleState.preview().copyWith(
+        engineRunningValid: true,
+        remoteStartEnabled: true,
+      ),
+      failStart: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: DashboardScreen(service: service, autoStart: false)),
+    );
+    await tester.scrollUntilVisible(
       find.text('START ENGINE'),
       500,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('START ENGINE'), findsOneWidget);
-
+    await tester.tap(find.text('START ENGINE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start engine?'), findsOneWidget);
+    expect(service.startCalls, 0);
+    await tester.tap(find.text('CANCEL'));
+    await tester.pumpAndSettle();
+    expect(service.startCalls, 0);
+    await tester.tap(find.text('START ENGINE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('START'));
+    await tester.pumpAndSettle();
+    expect(service.startCalls, 1);
+    expect(find.textContaining('test start rejection'), findsOneWidget);
     service.dispose();
   });
 
@@ -96,10 +134,17 @@ void main() {
 }
 
 class _ConnectedVehicleService extends app.VehicleService {
+  _ConnectedVehicleService({
+    this.state = const VehicleState.preview(),
+    this.failStart = false,
+  });
+  final VehicleState state;
+  final bool failStart;
+  int startCalls = 0;
   final List<String> rgbCommands = [];
 
   @override
-  VehicleState get vehicleState => const VehicleState.preview();
+  VehicleState get vehicleState => state;
 
   @override
   bool get isConnected => true;
@@ -126,7 +171,10 @@ class _ConnectedVehicleService extends app.VehicleService {
   Future<void> ignitionOff() async {}
 
   @override
-  Future<void> startEngine() async {}
+  Future<void> startEngine() async {
+    startCalls++;
+    if (failStart) throw StateError('test start rejection');
+  }
 
   @override
   Future<void> stopEngine() async {}
