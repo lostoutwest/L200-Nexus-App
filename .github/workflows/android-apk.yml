@@ -1,0 +1,33 @@
+name: Android APK candidate
+on:
+  push:
+    branches: [feature/horn-widgets-ota]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: dart --enable-asserts test/ota_smoke.dart
+      - run: flutter build apk --debug --target-platform android-arm64
+      - run: cp build/app/outputs/flutter-apk/app-debug.apk L200-Nexus-1.2.0-candidate.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: L200-Nexus-1.2.0-candidate
+          path: L200-Nexus-1.2.0-candidate.apk
+          if-no-files-found: error
+          retention-days: 14

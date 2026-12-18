@@ -1,0 +1,16 @@
+# Horn, alarm, Android widgets and OTA candidate
+
+Prepared 18 December 2026 from GitHub main. The user's newer local APK/source could not be compared because their desktop was offline. Keep this a draft until that comparison and Android testing are complete. Nothing has been installed or flashed.
+
+- Native Android widget providers: 3x1 lock/unlock, horn and headlights; separate 1x1 and 2x2 lock/unlock. Launcher cell sizing may vary. These are shortcuts into foreground quick controls, not background BLE widgets. No command is queued while disconnected, and a widget intent alone never actuates a relay.
+- Quick controls use existing authenticated BLE/Wi-Fi services, require fresh status, serialize actions and report rejection. New capabilities default unavailable on older firmware.
+- Horn is a controller-timed 350ms pulse; repeated requests cannot extend it. The actual horn relay is not wired, so its GPIO is unassigned and its control is disabled.
+- All alarm arming is disabled until engine feedback and horn wiring are verified. Future lock arms, unlock disarms, and silent lock locks without arming. Manual arming shares the same firmware gate. Planned sensor triggers are impact and a tilt change relative to the armed position, with a 15-second settling period and one bounded 30-second horn cycle per arming. Door-trigger wiring is not implemented.
+- The OTA screen uses an Android document picker without adding a package dependency. It validates the ESP32 image header and slot size, signs the image manifest, uploads over L200 Wi-Fi, shows bytes sent and waits for controller verification. It never retries automatically. Refresh after restarting to inspect the running version.
+- Until real engine-running detection is verified, OTA needs the physical USB bench window described in the firmware repository's docs/OTA.md. The first OTA-capable firmware and matching partition table must be installed over USB.
+
+## Validation
+
+Native firmware relay and alarm-policy tests pass, including horn timeout, repeated pulse refusal, cancellation, OTA output shutdown, settling, stale samples, sloped parking baseline, single-cycle timeout and millis rollover. Xtensa syntax checks against Arduino ESP32 2.0.17 headers pass for all seven changed firmware implementation files. Standalone Dart OTA checks pass for an independent HMAC vector, image target/size rejection, multipart upload and progress, disabled interlocks, server refusal and no automatic retry. Dart analysis passes for the updater service, command authentication and vehicle state using temporary upstream source packages.
+
+The firmware also compiled, linked and generated a classic ESP32 application image successfully using PlatformIO 6.12.0, Arduino ESP32 2.0.17, FastLED 3.6.0, NimBLE-Arduino 2.5.1 and ArduinoJson 7.4.2 from upstream checkouts. The normal package registries were restricted in this workspace. Full Flutter analyze/test, Kotlin/Android compilation, APK installation, real widget sizing, ESP32 flash/reboot behavior and live BLE/Wi-Fi updates remain unverified. The standalone checks used upstream package sources, not the exact pubspec.lock resolution. Do not treat these checks as a completed Android release or a hardware test.

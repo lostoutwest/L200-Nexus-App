@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../widgets/vehicle_quick_controls.dart';
 
 import '../models/vehicle_state.dart';
 import '../services/vehicle_service.dart';
@@ -10,6 +13,7 @@ import '../widgets/analog_gauge.dart';
 import '../widgets/dash_switch_button.dart';
 import '../widgets/connection_sheet.dart';
 import 'heritage_dashboard.dart';
+import 'firmware_update_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({this.service, this.autoStart = true, super.key});
@@ -22,7 +26,30 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  static const _widgetChannel = MethodChannel('com.l200.sport/widgets');
+  bool _quickControlsOpen = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _takeWidgetAction();
+  }
+
+  Future<void> _takeWidgetAction() async {
+    if (_quickControlsOpen) return;
+    try {
+      final action = await _widgetChannel.invokeMethod<String>('takeAction');
+      if (!mounted || action == null) return;
+      _quickControlsOpen = true;
+      await showVehicleQuickControls(context, _service, action: action);
+      _quickControlsOpen = false;
+    } on MissingPluginException {
+      // Home-screen widgets are Android-only.
+    } on PlatformException {
+      // A failed handoff never sends a command.
+    }
+  }
+
   late final VehicleService _service;
   late final bool _ownsService;
   final LocationService _locationService = LocationService();
@@ -39,12 +66,15 @@ class _DashboardScreenState extends State<DashboardScreen>
     _service = widget.service ?? VehicleServiceProvider();
     if (widget.autoStart) _service.initialize();
     _service.addListener(_onServiceUpdate);
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeWidgetAction());
     _locationService.addListener(_onLocationChanged);
     if (widget.autoStart) _locationService.start();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _service.removeListener(_onServiceUpdate);
     if (_ownsService) _service.dispose();
     _locationService.removeListener(_onLocationChanged);
@@ -85,9 +115,8 @@ class _DashboardScreenState extends State<DashboardScreen>
       await _service.rgbCommand(command);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('RGB command failed: $error')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('RGB command failed: $error')));
     }
   }
 
@@ -117,6 +146,20 @@ class _DashboardScreenState extends State<DashboardScreen>
     return Scaffold(
       appBar: AppBar(
         actions: [
+          IconButton(
+            tooltip: 'Firmware update',
+            icon: const Icon(Icons.system_update),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const FirmwareUpdateScreen(),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Horn, alarm and quick controls',
+            icon: const Icon(Icons.campaign),
+            onPressed: () => showVehicleQuickControls(context, _service),
+          ),
           IconButton(
             tooltip: 'Heritage driving dashboard',
             icon: const Icon(Icons.speed),
@@ -668,14 +711,12 @@ class _DashboardScreenState extends State<DashboardScreen>
       'ok' => 'Tilt sensor calibrated and saved.',
       'sensor_unavailable' =>
         'Calibration failed: MMA8452Q was not detected on I2C.',
-      'sampling_failed' =>
-        'Calibration failed: too few sensor samples. Keep the vehicle still and retry.',
+      'sampling_failed' => 'Calibration failed: too few sensor samples. Keep the vehicle still and retry.',
       'save_failed' => 'Calibration failed: could not save offsets.',
       _ => 'No calibration confirmation received. Check the sensor connection.',
     };
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _controlButtons(
@@ -848,9 +889,8 @@ class _DashboardScreenState extends State<DashboardScreen>
       await action();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Command failed: $error')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Command failed: $error')));
       }
     }
   }

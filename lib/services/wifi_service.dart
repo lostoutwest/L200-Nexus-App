@@ -219,6 +219,14 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
   }
 
   @override
+  Future<void> silentLock() => _postCommand(L200Protocol.silentLock);
+  @override
+  Future<void> horn() => _postCommand(L200Protocol.horn);
+  @override
+  Future<void> armAlarm() => _postCommand(L200Protocol.alarmArm);
+  @override
+  Future<void> disarmAlarm() => _postCommand(L200Protocol.alarmDisarm);
+  @override
   Future<void> rgbCommand(String command) => _postCommand(command);
 
   void _notify() {

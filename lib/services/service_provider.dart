@@ -182,6 +182,23 @@ class VehicleServiceProvider extends ChangeNotifier implements VehicleService {
       _activeService?.rgbCommand(command) ??
       Future<void>.error(StateError('Truck is disconnected'));
 
+  @override
+  Future<void> silentLock() =>
+      _activeService?.silentLock() ??
+      Future<void>.error(StateError('Truck is disconnected'));
+  @override
+  Future<void> horn() =>
+      _activeService?.horn() ??
+      Future<void>.error(StateError('Truck is disconnected'));
+  @override
+  Future<void> armAlarm() =>
+      _activeService?.armAlarm() ??
+      Future<void>.error(StateError('Truck is disconnected'));
+  @override
+  Future<void> disarmAlarm() =>
+      _activeService?.disarmAlarm() ??
+      Future<void>.error(StateError('Truck is disconnected'));
+
   BleVehicleService? get bleService => _bleService;
   WifiVehicleService? get wifiService => _wifiService;
 

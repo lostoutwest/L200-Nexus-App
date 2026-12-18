@@ -1,5 +1,76 @@
 package com.l200.sport
 
+import android.content.Intent
+import android.app.Activity
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private var fileResult: MethodChannel.Result? = null
+    private val firmwareRequest = 6201
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != firmwareRequest) return
+        val reply = fileResult ?: return
+        fileResult = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) { reply.success(null); return }
+        Thread {
+            try {
+                var name = "firmware.bin"
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) name = cursor.getString(0)
+                }
+                if (!name.endsWith(".bin", ignoreCase = true)) throw IllegalArgumentException("Select a firmware .bin file")
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > 2 * 1024 * 1024) throw IllegalArgumentException("File exceeds the 2 MB picker limit")
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: throw IllegalArgumentException("Cannot read firmware file")
+                runOnUiThread { reply.success(mapOf("name" to name, "bytes" to bytes)) }
+            } catch (error: Exception) {
+                runOnUiThread { reply.error("FILE_READ", error.message, null) }
+            }
+        }.start()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.l200.sport/firmware")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "pickFirmware") { result.notImplemented(); return@setMethodCallHandler }
+                if (fileResult != null) { result.error("BUSY", "File selection already open", null); return@setMethodCallHandler }
+                fileResult = result
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }, firmwareRequest)
+                } catch (error: Exception) {
+                    fileResult = null
+                    result.error("FILE_PICKER", error.message, null)
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.l200.sport/widgets")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "takeAction") {
+                    val action = intent.getStringExtra("widget_action")
+                    intent.removeExtra("widget_action")
+                    result.success(if (action in listOf("locks", "horn", "lights")) action else null)
+                } else result.notImplemented()
+            }
+    }
+}
