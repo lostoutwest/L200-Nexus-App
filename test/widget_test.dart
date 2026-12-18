@@ -84,16 +84,24 @@ void main() {
       scrollable: find.byType(Scrollable),
     );
     await tester.tap(find.text('START ENGINE'));
-    await tester.pumpAndSettle();
+    // GPS has an indeterminate spinner; wait only for the dialog transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Start engine?'), findsOneWidget);
     expect(service.startCalls, 0);
     await tester.tap(find.text('CANCEL'));
-    await tester.pumpAndSettle();
+    // GPS has an indeterminate spinner; wait only for the dialog transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(service.startCalls, 0);
     await tester.tap(find.text('START ENGINE'));
-    await tester.pumpAndSettle();
+    // GPS has an indeterminate spinner; wait only for the dialog transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.tap(find.text('START'));
-    await tester.pumpAndSettle();
+    // GPS has an indeterminate spinner; wait only for the dialog transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(service.startCalls, 1);
     expect(find.textContaining('test start rejection'), findsOneWidget);
     service.dispose();
