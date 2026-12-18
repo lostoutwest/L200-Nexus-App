@@ -64,13 +64,32 @@ class MainActivity : FlutterActivity() {
                     result.error("FILE_PICKER", error.message, null)
                 }
             }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.l200.sport/widgets")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TruckBleService.CHANNEL)
             .setMethodCallHandler { call, result ->
-                if (call.method == "takeAction") {
-                    val action = intent.getStringExtra("widget_action")
-                    intent.removeExtra("widget_action")
-                    result.success(if (action in listOf("locks", "horn", "lights")) action else null)
-                } else result.notImplemented()
+                try {
+                    val service = TruckBleService.instance
+                    when (call.method) {
+                        "start" -> {
+                            if (!TruckBleService.permitted(this)) result.error("PERMISSION", "Allow Nearby devices first", null)
+                            else { TruckBleService.start(this); result.success(null) }
+                        }
+                        "status" -> result.success(service?.snapshot() ?: mapOf("connected" to false, "label" to "Bluetooth stopped"))
+                        "connect" -> {
+                            requireNotNull(service) { "Start Bluetooth first" }.connectAddress(requireNotNull(call.argument<String>("address")))
+                            result.success(null)
+                        }
+                        "key" -> {
+                            requireNotNull(service) { "Start Bluetooth first" }.setKey(requireNotNull(call.argument<String>("key")), call.argument<Boolean>("remember") == true)
+                            result.success(null)
+                        }
+                        "command" -> {
+                            requireNotNull(service) { "Bluetooth is disconnected" }.send(requireNotNull(call.argument<String>("command"))) { error ->
+                                if (error == null) result.success(null) else result.error("COMMAND", error, null)
+                            }
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (error: Exception) { result.error("BLUETOOTH", error.message, null) }
             }
     }
 }

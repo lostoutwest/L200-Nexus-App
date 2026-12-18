@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import '../widgets/vehicle_quick_controls.dart';
 
 import '../models/vehicle_state.dart';
 import '../services/vehicle_service.dart';
@@ -26,30 +24,7 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
-  static const _widgetChannel = MethodChannel('com.l200.sport/widgets');
-  bool _quickControlsOpen = false;
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _takeWidgetAction();
-  }
-
-  Future<void> _takeWidgetAction() async {
-    if (_quickControlsOpen) return;
-    try {
-      final action = await _widgetChannel.invokeMethod<String>('takeAction');
-      if (!mounted || action == null) return;
-      _quickControlsOpen = true;
-      await showVehicleQuickControls(context, _service, action: action);
-      _quickControlsOpen = false;
-    } on MissingPluginException {
-      // Home-screen widgets are Android-only.
-    } on PlatformException {
-      // A failed handoff never sends a command.
-    }
-  }
-
+    with TickerProviderStateMixin {
   late final VehicleService _service;
   late final bool _ownsService;
   final LocationService _locationService = LocationService();
@@ -66,15 +41,12 @@ class _DashboardScreenState extends State<DashboardScreen>
     _service = widget.service ?? VehicleServiceProvider();
     if (widget.autoStart) _service.initialize();
     _service.addListener(_onServiceUpdate);
-    WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _takeWidgetAction());
     _locationService.addListener(_onLocationChanged);
     if (widget.autoStart) _locationService.start();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _service.removeListener(_onServiceUpdate);
     if (_ownsService) _service.dispose();
     _locationService.removeListener(_onLocationChanged);
@@ -145,40 +117,6 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
     return Scaffold(
       appBar: AppBar(
-        actions: [
-          IconButton(
-            tooltip: 'Firmware update',
-            icon: const Icon(Icons.system_update),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const FirmwareUpdateScreen(),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Horn, alarm and quick controls',
-            icon: const Icon(Icons.campaign),
-            onPressed: () => showVehicleQuickControls(context, _service),
-          ),
-          IconButton(
-            tooltip: 'Heritage driving dashboard',
-            icon: const Icon(Icons.speed),
-            onPressed: () {
-              if (MediaQuery.orientationOf(context) == Orientation.landscape) {
-                setState(() => _showHeritage = true);
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Rotate to landscape for the Heritage dashboard.',
-                    ),
-                  ),
-                );
-                setState(() => _showHeritage = true);
-              }
-            },
-          ),
-        ],
         toolbarHeight: 92,
         automaticallyImplyLeading: false,
         flexibleSpace: const SafeArea(
@@ -210,6 +148,12 @@ class _DashboardScreenState extends State<DashboardScreen>
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                 children: [
+                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    IconButton(tooltip: 'Firmware update', icon: const Icon(Icons.system_update),
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FirmwareUpdateScreen()))),
+                    IconButton(tooltip: 'Heritage driving dashboard', icon: const Icon(Icons.speed),
+                      onPressed: () { setState(() => _showHeritage = true); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Rotate to landscape for the Heritage dashboard.'))); }),
+                  ]),
                   _vehicleImage(),
                   const SizedBox(height: 16),
                   _gaugesCard(vehicle),

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import '../services/native_ble_service.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show FlutterBluePlus, ScanResult, BluetoothDevice;
 import 'package:permission_handler/permission_handler.dart';
@@ -22,6 +24,7 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
   late final VehicleServiceProvider _provider;
   List<ScanResult> _bleDevices = [];
   bool _isScanning = false;
+  bool _rememberKey = false;
   final _commandKey = TextEditingController();
   StreamSubscription<List<ScanResult>>? _scanSubscription;
 
@@ -30,6 +33,11 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
     super.initState();
     _provider = widget.provider;
     _provider.addListener(_onProviderUpdate);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      NativeBleVehicleService.channel.invokeMapMethod<String, dynamic>('status').then((value) {
+        if (mounted) setState(() => _rememberKey = value?['keySaved'] == true);
+      }).catchError((Object _) {});
+    }
   }
 
   @override
@@ -146,17 +154,31 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   labelText: 'Device command key (64 hex characters)',
                 ),
               ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                CheckboxListTile(
+                  value: _rememberKey,
+                  onChanged: (value) => setState(() => _rememberKey = value ?? false),
+                  title: const Text('Remember key for home-screen controls'),
+                  subtitle: const Text('Stored encrypted with Android Keystore. Bluetooth stays ready until Stop is pressed in its notification.'),
+                ),
               TextButton(
-                onPressed: () {
+                onPressed: () async {
                   try {
                     CommandAuth.configure(_commandKey.text);
+                    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+                      await NativeBleVehicleService.channel.invokeMethod<void>('key', {
+                        'key': _commandKey.text.trim(), 'remember': _rememberKey,
+                      });
+                    }
+                    if (!mounted) return;
                     _commandKey.clear();
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Device key set for this session'),
+                        content: Text('Device key ready'),
                       ),
                     );
                   } catch (error) {
+                    if (!mounted) return;
                     ScaffoldMessenger.of(context)
                         .showSnackBar(SnackBar(content: Text('$error')));
                   }

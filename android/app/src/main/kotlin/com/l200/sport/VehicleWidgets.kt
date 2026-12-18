@@ -3,31 +3,58 @@ package com.l200.sport
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.Context
-import android.content.Intent
+import android.content.*
 import android.widget.RemoteViews
+import android.widget.Toast
+import org.json.JSONObject
 
-// Widgets launch explicit quick controls. No commands or credentials in intents.
 open class VehicleWidget : AppWidgetProvider() {
-    protected open val layout = R.layout.widget_controls
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { id ->
-            val views = RemoteViews(context.packageName, layout)
-            val actions = if (layout == R.layout.widget_controls)
-                listOf(R.id.widget_locks to "locks", R.id.widget_horn to "horn", R.id.widget_lights to "lights")
-                else listOf(R.id.widget_locks to "locks")
-            actions.forEach { (viewId, action) ->
-                val intent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    putExtra("widget_action", action)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) { refreshAll(context) }
+    companion object {
+        fun refreshAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val snapshot = TruckBleService.instance?.snapshot()
+            val live = snapshot?.get("connected") == true && (snapshot["ageMs"] as? Long ?: Long.MAX_VALUE) < 5000
+            val status = try { JSONObject(snapshot?.get("status") as? String ?: "{}") } catch (_: Exception) { JSONObject() }
+            val message = (snapshot?.get("message") as? String)?.takeIf { it.isNotEmpty() }
+                ?: if (live) "Ready" else "Connect Bluetooth in app"
+            for ((clazz, layout) in listOf(
+                VehicleWidget::class.java to R.layout.widget_controls,
+                LockSmallWidget::class.java to R.layout.widget_lock,
+                LockLargeWidget::class.java to R.layout.widget_lock)) {
+                for (id in manager.getAppWidgetIds(ComponentName(context, clazz))) {
+                    val views = RemoteViews(context.packageName, layout)
+                    val actions = if (layout == R.layout.widget_controls)
+                        listOf(R.id.widget_locks to "LOCK_TOGGLE", R.id.widget_horn to "HORN", R.id.widget_lights to "LIGHTS_TOGGLE")
+                        else listOf(R.id.widget_locks to "LOCK_TOGGLE")
+                    actions.forEachIndexed { index, (viewId, command) ->
+                        val intent = Intent(context, WidgetCommandReceiver::class.java).setAction(TruckBleService.WIDGET)
+                            .putExtra("command", command)
+                        views.setOnClickPendingIntent(viewId, PendingIntent.getBroadcast(context, id * 10 + index, intent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                        val available = live && (command != "HORN" || status.optBoolean("horn_available"))
+                        views.setInt(viewId, "setColorFilter", if (available) 0xffff8c32.toInt() else 0xff756a60.toInt())
+                    }
+                    views.setImageViewResource(R.id.widget_locks,
+                        if (live && status.has("locked") && !status.optBoolean("locked")) R.drawable.ic_widget_unlock else R.drawable.ic_widget_lock)
+                    views.setTextViewText(R.id.widget_status, message)
+                    manager.updateAppWidget(id, views)
                 }
-                val pending = PendingIntent.getActivity(context, id * 10 + actions.indexOf(viewId to action), intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                views.setOnClickPendingIntent(viewId, pending)
             }
-            manager.updateAppWidget(id, views)
         }
     }
 }
-class LockSmallWidget : VehicleWidget() { override val layout = R.layout.widget_lock }
-class LockLargeWidget : VehicleWidget() { override val layout = R.layout.widget_lock }
+class LockSmallWidget : VehicleWidget()
+class LockLargeWidget : VehicleWidget()
+class WidgetCommandReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != TruckBleService.WIDGET) return
+        val command = intent.getStringExtra("command") ?: return
+        if (command !in listOf("LOCK_TOGGLE", "LIGHTS_TOGGLE", "HORN")) return
+        if (!TruckBleService.permitted(context)) {
+            Toast.makeText(context, "Allow Nearby devices in the L200 app first", Toast.LENGTH_SHORT).show(); return
+        }
+        try { TruckBleService.start(context, command) }
+        catch (_: Exception) { Toast.makeText(context, "Start Bluetooth in the L200 app first", Toast.LENGTH_SHORT).show() }
+    }
+}

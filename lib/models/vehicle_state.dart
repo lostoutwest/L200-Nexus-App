@@ -239,6 +239,7 @@ class VehicleState {
   };
 
   VehicleState copyWith({
+    DateTime? receivedAt,
     bool? locked,
     double? batteryVoltage,
     double? temperatureCelsius,
@@ -268,7 +269,7 @@ class VehicleState {
     bool? batteryVoltageValid,
   }) {
     return VehicleState(
-      receivedAt: receivedAt,
+      receivedAt: receivedAt ?? this.receivedAt,
       locked: locked ?? this.locked,
       batteryVoltage: batteryVoltage ?? this.batteryVoltage,
       batteryVoltageValid: batteryVoltageValid ?? this.batteryVoltageValid,
