@@ -63,8 +63,9 @@ class TruckBleService : Service() {
         instance = this
         key = DeviceKeyVault(this).load()
         try { foreground("Bluetooth starting") } catch (_: Exception) { stopSelf(); return }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(bonds, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), Context.RECEIVER_EXPORTED)
-        else registerReceiver(bonds, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
+        val bluetoothEvents = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED).apply { addAction(BluetoothAdapter.ACTION_STATE_CHANGED) }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(bonds, bluetoothEvents, Context.RECEIVER_EXPORTED)
+        else registerReceiver(bonds, bluetoothEvents)
         reconnect()
         handler.post(poll)
     }
@@ -182,6 +183,13 @@ class TruckBleService : Service() {
     }
     private val bonds = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                    BluetoothAdapter.STATE_ON -> reconnect()
+                    BluetoothAdapter.STATE_OFF -> disconnect("Bluetooth is off")
+                }
+                return
+            }
             val connection = gatt ?: return
             val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
             if (device?.address == connection.device.address && device.bondState == BluetoothDevice.BOND_BONDED) setup(connection)
@@ -238,7 +246,7 @@ class TruckBleService : Service() {
     }
     fun send(action: String, callback: (String?) -> Unit) {
         if (!ready || gatt == null) { callback("Disconnected — tap again after reconnecting"); reconnect(); return }
-        if (pending != null || readBusy) { callback("Busy — tap again"); return }
+        if (pending != null) { callback("Busy — tap again"); return }
         if (key == null) { callback("Set the device key in Connection first"); return }
         val p = Pending(action, callback, SystemClock.elapsedRealtime() + 5000)
         pending = p; display("Sending…"); readStatus()
@@ -251,7 +259,7 @@ class TruckBleService : Service() {
                 if (snapshot.has("locked")) snapshot.getBoolean("locked") else null,
                 if (snapshot.has("headlights")) snapshot.getBoolean("headlights") else null,
                 snapshot.optBoolean("horn_available"))
-        } catch (error: IllegalStateException) { finish(error.message); return }
+        } catch (error: Exception) { finish(error.message ?: "Controller state unavailable"); return }
         if (command == "ALARM_ARM" && !snapshot.optBoolean("alarm_available")) { finish("Alarm is disabled"); return }
         val nonce = snapshot.optString("nonce")
         if (!nonce.matches(Regex("[0-9a-f]{32}"))) { finish("Invalid controller challenge"); return }
