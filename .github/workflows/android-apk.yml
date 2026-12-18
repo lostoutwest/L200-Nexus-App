@@ -23,6 +23,15 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - run: dart --enable-asserts test/ota_smoke.dart
+      - name: Package separately from the installed app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle = Path('android/app/build.gradle.kts')
+          gradle.write_text(gradle.read_text().replace('applicationId = "com.l200.sport"', 'applicationId = "com.l200.sport.candidate"'))
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          manifest.write_text(manifest.read_text().replace('android:label="L200 Sport"', 'android:label="L200 Nexus Candidate"'))
+          PY
       - run: flutter build apk --debug --target-platform android-arm64
       - run: cp build/app/outputs/flutter-apk/app-debug.apk L200-Nexus-1.2.0-candidate.apk
       - uses: actions/upload-artifact@v4
