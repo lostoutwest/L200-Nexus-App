@@ -73,6 +73,7 @@ class MainActivity : FlutterActivity() {
                             if (!TruckBleService.permitted(this)) result.error("PERMISSION", "Allow Nearby devices first", null)
                             else { TruckBleService.start(this); result.success(null) }
                         }
+                        "stop" -> { stopService(Intent(this, TruckBleService::class.java)); result.success(null) }
                         "status" -> result.success(service?.snapshot() ?: mapOf("connected" to false, "label" to "Bluetooth stopped"))
                         "connect" -> {
                             requireNotNull(service) { "Start Bluetooth first" }.connectAddress(requireNotNull(call.argument<String>("address")))

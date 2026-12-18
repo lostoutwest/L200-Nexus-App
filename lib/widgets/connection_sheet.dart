@@ -185,6 +185,14 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                 },
                 child: const Text('SET DEVICE KEY'),
               ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                TextButton.icon(
+                  icon: const Icon(Icons.bluetooth_disabled),
+                  label: const Text('Stop background Bluetooth'),
+                  onPressed: () async {
+                    await NativeBleVehicleService.channel.invokeMethod<void>('stop');
+                  },
+                ),
               // BLE section
               Row(
                 children: [

@@ -18,6 +18,9 @@ void main() {
     );
 
     expect(find.byKey(const Key('header-stripe')), findsOneWidget);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).actions, isNull);
+    expect(tester.getTopLeft(find.byTooltip('Firmware update')).dy,
+      greaterThan(tester.getBottomLeft(find.byKey(const Key('header-stripe'))).dy));
     expect(find.text('VOLTAGE'), findsOneWidget);
     expect(find.text('N/A'), findsWidgets);
     expect(find.text('12.6V'), findsNothing);

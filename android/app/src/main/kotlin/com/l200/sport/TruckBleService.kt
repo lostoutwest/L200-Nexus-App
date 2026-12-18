@@ -195,12 +195,14 @@ class TruckBleService : Service() {
         if (!connection.requestMtu(517) && !connection.discoverServices()) retry("Bluetooth setup failed")
     }
     private fun readStatus() {
-        if (readBusy || statusChar == null || gatt == null) return
+        if (readBusy) return
+        val characteristic = statusChar ?: return
+        val connection = gatt ?: return
         readBusy = true
         val id = ++readId
         val epoch = generation
         handler.postDelayed({ if (readBusy && readId == id && epoch == generation) retry("Status read timed out") }, 4000)
-        if (!gatt!!.readCharacteristic(statusChar)) { readBusy = false; retry("Cannot read truck status") }
+        if (!connection.readCharacteristic(characteristic)) { readBusy = false; retry("Cannot read truck status") }
     }
     private fun read(g: BluetoothGatt, ch: BluetoothGattCharacteristic, bytes: ByteArray, code: Int) { handler.post {
         if (!current(g) || ch.uuid != STATUS) return@post
