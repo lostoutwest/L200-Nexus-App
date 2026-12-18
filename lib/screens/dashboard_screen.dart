@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-
 import '../models/vehicle_state.dart';
 import '../services/vehicle_service.dart';
 import '../services/service_provider.dart';
@@ -87,8 +86,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       await _service.rgbCommand(command);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('RGB command failed: $error')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('RGB command failed: $error')));
     }
   }
 
@@ -148,12 +148,34 @@ class _DashboardScreenState extends State<DashboardScreen>
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                 children: [
-                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    IconButton(tooltip: 'Firmware update', icon: const Icon(Icons.system_update),
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FirmwareUpdateScreen()))),
-                    IconButton(tooltip: 'Heritage driving dashboard', icon: const Icon(Icons.speed),
-                      onPressed: () { setState(() => _showHeritage = true); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Rotate to landscape for the Heritage dashboard.'))); }),
-                  ]),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      IconButton(
+                        tooltip: 'Firmware update',
+                        icon: const Icon(Icons.system_update),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const FirmwareUpdateScreen(),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Heritage driving dashboard',
+                        icon: const Icon(Icons.speed),
+                        onPressed: () {
+                          setState(() => _showHeritage = true);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Rotate to landscape for the Heritage dashboard.',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                   _vehicleImage(),
                   const SizedBox(height: 16),
                   _gaugesCard(vehicle),
@@ -655,12 +677,14 @@ class _DashboardScreenState extends State<DashboardScreen>
       'ok' => 'Tilt sensor calibrated and saved.',
       'sensor_unavailable' =>
         'Calibration failed: MMA8452Q was not detected on I2C.',
-      'sampling_failed' => 'Calibration failed: too few sensor samples. Keep the vehicle still and retry.',
+      'sampling_failed' =>
+        'Calibration failed: too few sensor samples. Keep the vehicle still and retry.',
       'save_failed' => 'Calibration failed: could not save offsets.',
       _ => 'No calibration confirmation received. Check the sensor connection.',
     };
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _controlButtons(
@@ -833,8 +857,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       await action();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Command failed: $error')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Command failed: $error')));
       }
     }
   }

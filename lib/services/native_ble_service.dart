@@ -11,7 +11,8 @@ import 'vehicle_service.dart';
 /// Android's foreground service owns GATT, so closing Flutter does not close the truck connection.
 class NativeBleVehicleService extends BleVehicleService {
   NativeBleVehicleService({required VehicleState initialState})
-    : _state = initialState, super(initialState: initialState);
+    : _state = initialState,
+      super(initialState: initialState);
   static const channel = MethodChannel('com.l200.sport/bluetooth');
   VehicleState _state;
   bool _connected = false;
@@ -31,22 +32,34 @@ class NativeBleVehicleService extends BleVehicleService {
   @override
   Future<void> initialize() async {
     try {
-      final permissions = await [Permission.bluetoothScan, Permission.bluetoothConnect, Permission.location].request();
+      if (_closed) return;
+      final permissions = await [
+        Permission.bluetoothScan,
+        Permission.bluetoothConnect,
+        Permission.location,
+      ].request();
       if (permissions[Permission.bluetoothConnect]?.isDenied == true) {
         _label = 'Allow Nearby devices in Settings';
         notifyListeners();
         return;
       }
+      if (_closed) return;
       await Permission.notification.request();
+      if (_closed) return;
       await channel.invokeMethod<void>('start');
+      if (_closed) return;
       _poll?.cancel();
-      _poll = Timer.periodic(const Duration(milliseconds: 500), (_) => refreshStatus());
+      _poll = Timer.periodic(
+        const Duration(milliseconds: 500),
+        (_) => refreshStatus(),
+      );
       await refreshStatus();
     } on PlatformException catch (error) {
       _label = error.message ?? 'Bluetooth unavailable';
       if (!_closed) notifyListeners();
     }
   }
+
   @override
   Future<void> refreshStatus() async {
     if (_reading || _closed) return;
@@ -60,27 +73,42 @@ class NativeBleVehicleService extends BleVehicleService {
       final body = value['status'] as String?;
       if (_connected && age < 5000 && body != null) {
         final json = jsonDecode(body) as Map<String, dynamic>;
-        _phase = json['cranking'] == true ? EnginePhase.cranking : json['engine'] == true ? EnginePhase.running : EnginePhase.off;
+        _phase = json['cranking'] == true
+            ? EnginePhase.cranking
+            : json['engine'] == true
+            ? EnginePhase.running
+            : EnginePhase.off;
         _state = VehicleState.fromJson(json, fallback: _state).copyWith(
           receivedAt: DateTime.now().subtract(Duration(milliseconds: age)),
         );
       }
       notifyListeners();
     } on PlatformException catch (error) {
-      _connected = false; _label = error.message ?? 'Bluetooth unavailable';
+      _connected = false;
+      _label = error.message ?? 'Bluetooth unavailable';
       if (!_closed) notifyListeners();
-    } finally { _reading = false; }
+    } finally {
+      _reading = false;
+    }
   }
+
   @override
   Future<void> connectTo(BluetoothDevice device) async {
-    await channel.invokeMethod<void>('connect', {'address': device.remoteId.str});
+    await channel.invokeMethod<void>('connect', {
+      'address': device.remoteId.str,
+    });
   }
+
   @override
-  void stopScanAndRetry() { unawaited(initialize()); }
+  void stopScanAndRetry() {
+    unawaited(initialize());
+  }
+
   Future<void> _command(String command) async {
     await channel.invokeMethod<void>('command', {'command': command});
     await refreshStatus();
   }
+
   @override
   Future<void> lockDoors() => _command(L200Protocol.lock);
   @override
@@ -94,7 +122,8 @@ class NativeBleVehicleService extends BleVehicleService {
   @override
   Future<void> stopEngine() => _command(L200Protocol.stopEngine);
   @override
-  Future<void> headlights(bool state) => _command(state ? L200Protocol.headlightsOn : L200Protocol.headlightsOff);
+  Future<void> headlights(bool state) =>
+      _command(state ? L200Protocol.headlightsOn : L200Protocol.headlightsOff);
   @override
   Future<void> calibrateTilt() => _command(L200Protocol.calibrateTilt);
   @override
@@ -109,7 +138,8 @@ class NativeBleVehicleService extends BleVehicleService {
   Future<void> rgbCommand(String command) => _command(command);
   @override
   void dispose() {
-    _closed = true; _poll?.cancel();
+    _closed = true;
+    _poll?.cancel();
     // The user-requested foreground connection remains until Stop is pressed in its notification.
     super.dispose();
   }

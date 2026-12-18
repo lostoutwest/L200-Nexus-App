@@ -178,7 +178,9 @@ class TruckBleService : Service() {
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) { changed(g, ch, ch.value ?: byteArrayOf()) }
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) { changed(g, ch, value) }
         override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, code: Int) { handler.post {
-            if (current(g) && code != BluetoothGatt.GATT_SUCCESS) retry("Command write failed; not retried")
+            if (!current(g)) return@post
+            if (code != BluetoothGatt.GATT_SUCCESS) retry("Command write failed; not retried")
+            else pending?.let { ackRead(g, it) }
         } }
     }
     private val bonds = object : BroadcastReceiver() {
@@ -227,8 +229,20 @@ class TruckBleService : Service() {
             message = "Ready"; paint()
         }
         val p = pending
-        if (p != null && p.nonce == null) transmit(g, value, p)
+        if (p != null) {
+            if (p.nonce == null) transmit(g, value, p)
+            else if (value.optString("request_nonce") == p.nonce) finish(if (value.optBoolean("ok")) null else "Controller rejected command")
+            else ackRead(g, p)
+        }
     } }
+    // Large firmware status/ack JSON can exceed one notification payload. Read the full
+    // characteristic after writing; these reads never retransmit an actuator command.
+    private fun ackRead(connection: BluetoothGatt, p: Pending) {
+        handler.postDelayed({
+            if (current(connection) && pending === p && p.nonce != null &&
+                SystemClock.elapsedRealtime() < p.deadline && !readBusy) readStatus()
+        }, 40)
+    }
     private fun changed(g: BluetoothGatt, ch: BluetoothGattCharacteristic, bytes: ByteArray) { handler.post {
         if (!current(g) || ch.uuid != STATUS) return@post
         val value = parse(bytes) ?: return@post // Large/truncated notifications are replaced by long status reads.

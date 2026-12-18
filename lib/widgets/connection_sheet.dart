@@ -34,9 +34,13 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
     _provider = widget.provider;
     _provider.addListener(_onProviderUpdate);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      NativeBleVehicleService.channel.invokeMapMethod<String, dynamic>('status').then((value) {
-        if (mounted) setState(() => _rememberKey = value?['keySaved'] == true);
-      }).catchError((Object _) {});
+      NativeBleVehicleService.channel
+          .invokeMapMethod<String, dynamic>('status')
+          .then((value) {
+            if (mounted)
+              setState(() => _rememberKey = value?['keySaved'] == true);
+          })
+          .catchError((Object _) {});
     }
   }
 
@@ -157,30 +161,37 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 CheckboxListTile(
                   value: _rememberKey,
-                  onChanged: (value) => setState(() => _rememberKey = value ?? false),
+                  onChanged: (value) =>
+                      setState(() => _rememberKey = value ?? false),
                   title: const Text('Remember key for home-screen controls'),
-                  subtitle: const Text('Stored encrypted with Android Keystore. Bluetooth stays ready until Stop is pressed in its notification.'),
+                  subtitle: const Text(
+                    'Stored encrypted with Android Keystore. Bluetooth stays ready until Stop is pressed in its notification.',
+                  ),
                 ),
               TextButton(
                 onPressed: () async {
                   try {
                     CommandAuth.configure(_commandKey.text);
-                    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-                      await NativeBleVehicleService.channel.invokeMethod<void>('key', {
-                        'key': _commandKey.text.trim(), 'remember': _rememberKey,
-                      });
+                    if (!kIsWeb &&
+                        defaultTargetPlatform == TargetPlatform.android) {
+                      await NativeBleVehicleService.channel.invokeMethod<void>(
+                        'key',
+                        {
+                          'key': _commandKey.text.trim(),
+                          'remember': _rememberKey,
+                        },
+                      );
                     }
                     if (!mounted) return;
                     _commandKey.clear();
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Device key ready'),
-                      ),
+                      const SnackBar(content: Text('Device key ready')),
                     );
                   } catch (error) {
                     if (!mounted) return;
-                    ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text('$error')));
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text('$error')));
                   }
                 },
                 child: const Text('SET DEVICE KEY'),
@@ -190,7 +201,9 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   icon: const Icon(Icons.bluetooth_disabled),
                   label: const Text('Stop background Bluetooth'),
                   onPressed: () async {
-                    await NativeBleVehicleService.channel.invokeMethod<void>('stop');
+                    await NativeBleVehicleService.channel.invokeMethod<void>(
+                      'stop',
+                    );
                   },
                 ),
               // BLE section
