@@ -8,6 +8,6 @@ The optional Remember key checkbox stores only AES-GCM ciphertext in private pre
 
 The foreground service persists after the app closes; Android and vendor power management can still terminate it. A user click can restart the service but never revive a previous command. First-time bonding and permissions still require the app and Android's pairing prompt. Connection speed and range need testing on the phone and actual truck; these changes do not increase radio power or add cellular internet.
 
-The quick-actions sheet entry point is removed. The app logo has no toolbar actions over it; firmware/driving icons live in the body below it. Existing transport/gauges/OTA remain reachable. Candidate 1.3 uses a separate application ID to avoid overwriting differently signed earlier APKs.
+The quick-actions sheet entry point is removed. Version 1.3.1 preserves the original logo header footprint; compact firmware/driving icons sit to its right with no extra button row. The original logo animation finishes before connection setup can display permission prompts. Existing transport/gauges/OTA remain reachable. Candidate 1.3 uses a separate application ID to avoid overwriting differently signed earlier APKs.
 
 Validation includes Flutter tests for native state freshness/no automatic retry, JVM tests for click expiry/toggle availability/HMAC interoperability, Android compilation and XML validation. Actual BLE pairing/reconnection, lock/headlight wiring, screen-off operation and launcher sizing must still be verified on-device.
