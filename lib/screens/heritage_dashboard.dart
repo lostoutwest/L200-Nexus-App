@@ -113,6 +113,8 @@ class _HeritageDashboardState extends State<HeritageDashboard> {
         vehicle.temperatureValid ? vehicle.temperatureCelsius : null,
       GaugeKind.coolantReference =>
         vehicle.coolantReferenceValid ? vehicle.coolantReference : null,
+      GaugeKind.cabin =>
+        vehicle.cabinTemperatureValid ? vehicle.cabinTemperature : null,
       GaugeKind.oil => vehicle.oilPressureValid ? vehicle.oilPressure : null,
       GaugeKind.volts =>
         vehicle.batteryVoltageValid ? vehicle.batteryVoltage : null,

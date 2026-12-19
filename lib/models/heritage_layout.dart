@@ -24,7 +24,8 @@ enum GaugeKind {
   afr('AFR', ':1', 8, 22, 7),
   vacuum('VACUUM', 'inHg', 0, 30, 3),
   volts('VOLTS', 'V', 8, 16, 4),
-  egt('EGT', '°C', 0, 1000, 5);
+  egt('EGT', '°C', 0, 1000, 5),
+  cabin('CABIN TEMP', '°C', -20, 60, 4);
 
   const GaugeKind(
     this.label,

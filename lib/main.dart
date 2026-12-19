@@ -8,7 +8,9 @@ void main() {
 }
 
 class L200App extends StatelessWidget {
-  const L200App({super.key});
+  const L200App({this.dashboardBuilder, super.key});
+
+  final Widget Function(bool startServices)? dashboardBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -16,13 +18,15 @@ class L200App extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'L200 Sport',
       theme: AppTheme.dark,
-      home: const _LaunchScreen(),
+      home: _LaunchScreen(dashboardBuilder: dashboardBuilder),
     );
   }
 }
 
 class _LaunchScreen extends StatefulWidget {
-  const _LaunchScreen();
+  const _LaunchScreen({this.dashboardBuilder});
+
+  final Widget Function(bool startServices)? dashboardBuilder;
 
   @override
   State<_LaunchScreen> createState() => _LaunchScreenState();
@@ -83,7 +87,8 @@ class _LaunchScreenState extends State<_LaunchScreen>
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      const DashboardScreen(),
+      widget.dashboardBuilder?.call(!_showLogo) ??
+          DashboardScreen(autoStart: !_showLogo),
       if (_showLogo)
         AbsorbPointer(
           child: ColoredBox(

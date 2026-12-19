@@ -321,6 +321,14 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
   @override
   Future<void> calibrateTilt() => _sendCommand(L200Protocol.calibrateTilt);
   @override
+  Future<void> silentLock() => _sendCommand(L200Protocol.silentLock);
+  @override
+  Future<void> horn() => _sendCommand(L200Protocol.horn);
+  @override
+  Future<void> armAlarm() => _sendCommand(L200Protocol.alarmArm);
+  @override
+  Future<void> disarmAlarm() => _sendCommand(L200Protocol.alarmDisarm);
+  @override
   Future<void> rgbCommand(String command) => _sendCommand(command);
 
   void _setPhase(BleConnectionPhase value) {

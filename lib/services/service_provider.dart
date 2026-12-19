@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../models/vehicle_state.dart';
 import 'vehicle_service.dart';
 import 'ble_service.dart';
+import 'native_ble_service.dart';
 import 'wifi_service.dart';
 
 enum ConnectionType { ble, wifi, none }
@@ -54,7 +55,9 @@ class VehicleServiceProvider extends ChangeNotifier implements VehicleService {
   }
 
   void _startBle() {
-    _bleService = BleVehicleService(initialState: _vehicleState);
+    _bleService = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? NativeBleVehicleService(initialState: _vehicleState)
+        : BleVehicleService(initialState: _vehicleState);
     _bleService!.addListener(_onBleUpdate);
     _bleService!.initialize();
   }
@@ -101,7 +104,7 @@ class VehicleServiceProvider extends ChangeNotifier implements VehicleService {
     final wifi = _wifiService;
     if (wifi == null) return;
 
-    if (wifi.isConnected) {
+    if (wifi.isConnected && _bleService?.isConnected != true) {
       if (_activeService != wifi) {
         _setActive(wifi, ConnectionType.wifi);
       }
@@ -180,6 +183,23 @@ class VehicleServiceProvider extends ChangeNotifier implements VehicleService {
   @override
   Future<void> rgbCommand(String command) =>
       _activeService?.rgbCommand(command) ??
+      Future<void>.error(StateError('Truck is disconnected'));
+
+  @override
+  Future<void> silentLock() =>
+      _activeService?.silentLock() ??
+      Future<void>.error(StateError('Truck is disconnected'));
+  @override
+  Future<void> horn() =>
+      _activeService?.horn() ??
+      Future<void>.error(StateError('Truck is disconnected'));
+  @override
+  Future<void> armAlarm() =>
+      _activeService?.armAlarm() ??
+      Future<void>.error(StateError('Truck is disconnected'));
+  @override
+  Future<void> disarmAlarm() =>
+      _activeService?.disarmAlarm() ??
       Future<void>.error(StateError('Truck is disconnected'));
 
   BleVehicleService? get bleService => _bleService;

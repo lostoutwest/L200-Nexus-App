@@ -3,9 +3,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:l200_app/models/vehicle_state.dart';
 import 'package:l200_app/screens/dashboard_screen.dart';
 import 'package:l200_app/services/ble_service.dart';
+import 'package:l200_app/services/service_provider.dart';
+import 'package:l200_app/widgets/connection_sheet.dart';
 import 'package:l200_app/services/vehicle_service.dart' as app;
 
 void main() {
+  testWidgets('connection setup scrolls in a short keyboard-sized viewport', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(414, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final provider = VehicleServiceProvider();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ConnectionSheet(provider: provider)),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('SET DEVICE KEY'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('SET DEVICE KEY').hitTestable(), findsOneWidget);
+    provider.dispose();
+  });
   testWidgets('dashboard shows the prepared vehicle controls', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1;
@@ -18,6 +44,13 @@ void main() {
     );
 
     expect(find.byKey(const Key('header-stripe')), findsOneWidget);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).toolbarHeight, 92);
+    expect(
+      tester.getTopLeft(find.byTooltip('Firmware update')).dx,
+      greaterThan(
+        tester.getBottomRight(find.byKey(const Key('header-stripe'))).dx,
+      ),
+    );
     expect(find.text('VOLTAGE'), findsOneWidget);
     expect(find.text('N/A'), findsWidgets);
     expect(find.text('12.6V'), findsNothing);
@@ -84,16 +117,24 @@ void main() {
       scrollable: find.byType(Scrollable),
     );
     await tester.tap(find.text('START ENGINE'));
-    await tester.pumpAndSettle();
+    // GPS has an indeterminate spinner; wait only for the dialog transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('Start engine?'), findsOneWidget);
     expect(service.startCalls, 0);
     await tester.tap(find.text('CANCEL'));
-    await tester.pumpAndSettle();
+    // GPS has an indeterminate spinner; wait only for the dialog transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(service.startCalls, 0);
     await tester.tap(find.text('START ENGINE'));
-    await tester.pumpAndSettle();
+    // GPS has an indeterminate spinner; wait only for the dialog transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.tap(find.text('START'));
-    await tester.pumpAndSettle();
+    // GPS has an indeterminate spinner; wait only for the dialog transition.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(service.startCalls, 1);
     expect(find.textContaining('test start rejection'), findsOneWidget);
     service.dispose();

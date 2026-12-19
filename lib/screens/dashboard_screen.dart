@@ -10,6 +10,7 @@ import '../widgets/analog_gauge.dart';
 import '../widgets/dash_switch_button.dart';
 import '../widgets/connection_sheet.dart';
 import 'heritage_dashboard.dart';
+import 'firmware_update_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({this.service, this.autoStart = true, super.key});
@@ -41,6 +42,15 @@ class _DashboardScreenState extends State<DashboardScreen>
     _service.addListener(_onServiceUpdate);
     _locationService.addListener(_onLocationChanged);
     if (widget.autoStart) _locationService.start();
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.autoStart && widget.autoStart) {
+      _service.initialize();
+      _locationService.start();
+    }
   }
 
   @override
@@ -118,12 +128,24 @@ class _DashboardScreenState extends State<DashboardScreen>
       appBar: AppBar(
         actions: [
           IconButton(
+            tooltip: 'Firmware update',
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.system_update),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const FirmwareUpdateScreen(),
+              ),
+            ),
+          ),
+          IconButton(
             tooltip: 'Heritage driving dashboard',
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
             icon: const Icon(Icons.speed),
             onPressed: () {
-              if (MediaQuery.orientationOf(context) == Orientation.landscape) {
-                setState(() => _showHeritage = true);
-              } else {
+              setState(() => _showHeritage = true);
+              if (MediaQuery.orientationOf(context) != Orientation.landscape) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
@@ -131,10 +153,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ),
                   ),
                 );
-                setState(() => _showHeritage = true);
               }
             },
           ),
+          const SizedBox(width: 8),
         ],
         toolbarHeight: 92,
         automaticallyImplyLeading: false,
@@ -372,7 +394,22 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
               ),
               const SizedBox(width: 8),
-              const Expanded(child: SizedBox.shrink()),
+              Expanded(
+                child: AnalogGauge(
+                  title: 'Cabin Temp',
+                  value: vehicle.cabinTemperature,
+                  minimum: -20,
+                  maximum: 60,
+                  unit: '°C',
+                  majorDivisions: 4,
+                  decimalPlaces: 1,
+                  available: vehicle.cabinTemperatureValid &&
+                      _service.isConnected &&
+                      vehicle.receivedAt != null &&
+                      DateTime.now().difference(vehicle.receivedAt!) <
+                          const Duration(seconds: 5),
+                ),
+              ),
             ],
           ),
           if (!vehicle.waterTemperatureCalibrated)

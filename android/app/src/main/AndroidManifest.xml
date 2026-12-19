@@ -3,12 +3,16 @@
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.BLUETOOTH"/>
  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"/>
- <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
+ <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
 
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+ <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+ <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
+        android:allowBackup="false"
         android:label="L200 Sport"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
@@ -41,6 +45,20 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+<receiver android:name=".VehicleWidget" android:exported="false" android:label="L200 Controls 3 x 1">
+<intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+<meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_controls"/>
+</receiver>
+<receiver android:name=".LockSmallWidget" android:exported="false" android:label="L200 Lock 1 x 1">
+<intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+<meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_lock_small"/>
+</receiver>
+<receiver android:name=".LockLargeWidget" android:exported="false" android:label="L200 Lock 2 x 2">
+<intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+<meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_lock_large"/>
+</receiver>
+        <service android:name=".TruckBleService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <receiver android:name=".WidgetCommandReceiver" android:exported="false"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
