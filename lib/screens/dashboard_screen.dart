@@ -117,6 +117,38 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: 'Firmware update',
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.system_update),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const FirmwareUpdateScreen(),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Heritage driving dashboard',
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.speed),
+            onPressed: () {
+              setState(() => _showHeritage = true);
+              if (MediaQuery.orientationOf(context) != Orientation.landscape) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Rotate to landscape for the Heritage dashboard.',
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
+          const SizedBox(width: 8),
+        ],
         toolbarHeight: 92,
         automaticallyImplyLeading: false,
         flexibleSpace: const SafeArea(
@@ -148,34 +180,6 @@ class _DashboardScreenState extends State<DashboardScreen>
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      IconButton(
-                        tooltip: 'Firmware update',
-                        icon: const Icon(Icons.system_update),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const FirmwareUpdateScreen(),
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Heritage driving dashboard',
-                        icon: const Icon(Icons.speed),
-                        onPressed: () {
-                          setState(() => _showHeritage = true);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Rotate to landscape for the Heritage dashboard.',
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
                   _vehicleImage(),
                   const SizedBox(height: 16),
                   _gaugesCard(vehicle),

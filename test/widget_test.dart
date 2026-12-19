@@ -44,11 +44,11 @@ void main() {
     );
 
     expect(find.byKey(const Key('header-stripe')), findsOneWidget);
-    expect(tester.widget<AppBar>(find.byType(AppBar)).actions, isNull);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).toolbarHeight, 92);
     expect(
-      tester.getTopLeft(find.byTooltip('Firmware update')).dy,
+      tester.getTopLeft(find.byTooltip('Firmware update')).dx,
       greaterThan(
-        tester.getBottomLeft(find.byKey(const Key('header-stripe'))).dy,
+        tester.getBottomRight(find.byKey(const Key('header-stripe'))).dx,
       ),
     );
     expect(find.text('VOLTAGE'), findsOneWidget);
