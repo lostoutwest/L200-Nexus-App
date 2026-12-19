@@ -45,6 +45,15 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.autoStart && widget.autoStart) {
+      _service.initialize();
+      _locationService.start();
+    }
+  }
+
+  @override
   void dispose() {
     _service.removeListener(_onServiceUpdate);
     if (_ownsService) _service.dispose();

@@ -4,10 +4,18 @@ import 'package:l200_app/main.dart';
 
 void main() {
   testWidgets(
-    'original logo animation finishes before dashboard setup mounts',
+    'original logo animation finishes before connection setup starts',
     (tester) async {
       const dashboard = SizedBox(key: Key('dashboard-ready'));
-      await tester.pumpWidget(const L200App(dashboard: dashboard));
+      final starts = <bool>[];
+      await tester.pumpWidget(
+        L200App(
+          dashboardBuilder: (start) {
+            starts.add(start);
+            return dashboard;
+          },
+        ),
+      );
       await tester.runAsync(
         () => precacheImage(
           const ResizeImage(
@@ -18,11 +26,12 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byKey(const Key('dashboard-ready')), findsNothing);
+      expect(starts.last, isFalse);
       expect(find.bySemanticsLabel('L200 Sport'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byKey(const Key('dashboard-ready')), findsNothing);
+      expect(starts.last, isFalse);
       await tester.pumpAndSettle();
+      expect(starts.last, isTrue);
       expect(find.byKey(const Key('dashboard-ready')), findsOneWidget);
       expect(find.bySemanticsLabel('L200 Sport'), findsNothing);
     },
