@@ -14,6 +14,7 @@ class VehicleState {
     required this.tiltStatus,
     required this.tiltCalibrationStatus,
     required this.cabinTemperature,
+    this.cabinTemperatureValid = false,
     required this.oilPressure,
     required this.oilPressureValid,
     required this.afrRatio,
@@ -55,6 +56,7 @@ class VehicleState {
       tiltStatus = 'unavailable',
       tiltCalibrationStatus = 'not_attempted',
       cabinTemperature = 0,
+      cabinTemperatureValid = false,
       oilPressure = 0,
       oilPressureValid = false,
       afrRatio = 0,
@@ -90,6 +92,7 @@ class VehicleState {
   final String tiltStatus;
   final String tiltCalibrationStatus;
   final double cabinTemperature;
+  final bool cabinTemperatureValid;
   final double oilPressure;
   final bool oilPressureValid;
   final double afrRatio;
@@ -166,9 +169,15 @@ class VehicleState {
       tiltCalibrationStatus:
           json['tiltCalibrationStatus'] as String? ??
           fallback.tiltCalibrationStatus,
-      cabinTemperature:
-          (json['cabinTemperature'] as num?)?.toDouble() ??
-          fallback.cabinTemperature,
+      cabinTemperature: json.containsKey('cabinTemperature')
+          ? (_number(json['cabinTemperature']) ?? 0)
+          : fallback.cabinTemperature,
+      cabinTemperatureValid: json.containsKey('cabinTemperatureValid')
+          ? json['cabinTemperatureValid'] == true &&
+              (_number(json['cabinTemperature'])?.isFinite ?? false)
+          : json.containsKey('cabinTemperature')
+          ? (_number(json['cabinTemperature'])?.isFinite ?? false)
+          : fallback.cabinTemperatureValid,
       oilPressure: waterPressure ?? fallback.oilPressure,
       oilPressureValid:
           json['oilPressureValid'] as bool? ??
@@ -230,7 +239,8 @@ class VehicleState {
     'tiltValid': tiltValid,
     'tiltStatus': tiltStatus,
     'tiltCalibrationStatus': tiltCalibrationStatus,
-    'cabinTemperature': cabinTemperature,
+    'cabinTemperature': cabinTemperatureValid ? cabinTemperature : null,
+    'cabinTemperatureValid': cabinTemperatureValid,
     'oilPressure': oilPressure,
     'oilPressureValid': oilPressureValid,
     'afr': afrRatio,
@@ -256,6 +266,7 @@ class VehicleState {
     String? tiltStatus,
     String? tiltCalibrationStatus,
     double? cabinTemperature,
+    bool? cabinTemperatureValid,
     double? oilPressure,
     bool? oilPressureValid,
     double? afrRatio,
@@ -292,6 +303,7 @@ class VehicleState {
       tiltCalibrationStatus:
           tiltCalibrationStatus ?? this.tiltCalibrationStatus,
       cabinTemperature: cabinTemperature ?? this.cabinTemperature,
+      cabinTemperatureValid: cabinTemperatureValid ?? this.cabinTemperatureValid,
       oilPressure: oilPressure ?? this.oilPressure,
       oilPressureValid: oilPressureValid ?? this.oilPressureValid,
       afrRatio: afrRatio ?? this.afrRatio,

@@ -394,7 +394,22 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
               ),
               const SizedBox(width: 8),
-              const Expanded(child: SizedBox.shrink()),
+              Expanded(
+                child: AnalogGauge(
+                  title: 'Cabin Temp',
+                  value: vehicle.cabinTemperature,
+                  minimum: -20,
+                  maximum: 60,
+                  unit: '°C',
+                  majorDivisions: 4,
+                  decimalPlaces: 1,
+                  available: vehicle.cabinTemperatureValid &&
+                      _service.isConnected &&
+                      vehicle.receivedAt != null &&
+                      DateTime.now().difference(vehicle.receivedAt!) <
+                          const Duration(seconds: 5),
+                ),
+              ),
             ],
           ),
           if (!vehicle.waterTemperatureCalibrated)

@@ -2,6 +2,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:l200_app/models/vehicle_state.dart';
 
 void main() {
+  test('cabin readings become unavailable on disconnect and survive partial ACKs', () {
+    const preview = VehicleState.preview();
+    expect(preview.cabinTemperatureValid, isFalse);
+    final live = VehicleState.fromJson({
+      'cabinTemperature': 23.5, 'cabinTemperatureValid': true,
+    });
+    expect(live.cabinTemperature, 23.5);
+    expect(live.cabinTemperatureValid, isTrue);
+    final ack = VehicleState.fromJson({'locked': false}, fallback: live);
+    expect(ack.cabinTemperatureValid, isTrue);
+    expect(ack.cabinTemperature, 23.5);
+    final lost = VehicleState.fromJson({
+      'cabinTemperature': null, 'cabinTemperatureValid': false,
+    }, fallback: live);
+    expect(lost.cabinTemperatureValid, isFalse);
+    expect(lost.cabinTemperature, 0);
+    expect(lost.toJson()['cabinTemperature'], isNull);
+    expect(VehicleState.fromJson({
+      'cabinTemperature': double.nan, 'cabinTemperatureValid': true,
+    }).cabinTemperatureValid, isFalse);
+    expect(live.copyWith(cabinTemperatureValid: false).cabinTemperatureValid, isFalse);
+  });
+
   test('STATUS payload (V1 BLE format) updates every supported field', () {
     final state = VehicleState.fromJson({
       'locked': false,
