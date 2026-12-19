@@ -9,6 +9,7 @@ class DashSwitchButton extends StatelessWidget {
     required this.onPressed,
     this.illuminated = false,
     this.glowColor,
+    this.faceOnly = false,
     super.key,
   });
 
@@ -17,6 +18,9 @@ class DashSwitchButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool illuminated;
   final Color? glowColor;
+
+  /// Used by the build-time home-widget renderer; normal app buttons retain their labels.
+  final bool faceOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -113,16 +117,18 @@ class DashSwitchButton extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            label,
-            style: TextStyle(
-              color: enabled ? AppColors.paleGold : Colors.white30,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.5,
+          if (!faceOnly) ...[
+            const SizedBox(height: 10),
+            Text(
+              label,
+              style: TextStyle(
+                color: enabled ? AppColors.paleGold : Colors.white30,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.5,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

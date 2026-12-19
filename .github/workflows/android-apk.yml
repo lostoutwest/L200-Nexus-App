@@ -23,22 +23,24 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      - name: Render exact app button faces with transparent corners
+        run: flutter test tool/render_widget_faces_test.dart
       - run: dart --enable-asserts test/ota_smoke.dart
       - name: Package separately from the installed app
         run: |
           python3 - <<'PY'
           from pathlib import Path
           gradle = Path('android/app/build.gradle.kts')
-          gradle.write_text(gradle.read_text().replace('applicationId = "com.l200.sport"', 'applicationId = "com.l200.sport.candidate131"'))
+          gradle.write_text(gradle.read_text().replace('applicationId = "com.l200.sport"', 'applicationId = "com.l200.sport.candidate132"'))
           manifest = Path('android/app/src/main/AndroidManifest.xml')
-          manifest.write_text(manifest.read_text().replace('android:label="L200 Sport"', 'android:label="L200 Nexus 1.3.1"'))
+          manifest.write_text(manifest.read_text().replace('android:label="L200 Sport"', 'android:label="L200 Nexus 1.3.2"'))
           PY
       - run: flutter build apk --debug --target-platform android-arm64
       - run: cd android && ./gradlew :app:testDebugUnitTest
-      - run: cp build/app/outputs/flutter-apk/app-debug.apk L200-Nexus-1.3.1-candidate.apk
+      - run: cp build/app/outputs/flutter-apk/app-debug.apk L200-Nexus-1.3.2-candidate.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: L200-Nexus-1.3.1-candidate
-          path: L200-Nexus-1.3.1-candidate.apk
+          name: L200-Nexus-1.3.2-candidate
+          path: L200-Nexus-1.3.2-candidate.apk
           if-no-files-found: error
           retention-days: 14

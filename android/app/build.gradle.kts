@@ -47,3 +47,12 @@ dependencies { testImplementation("junit:junit:4.13.2") }
 flutter {
     source = "../.."
 }
+
+// Generated from the same Flutter component used by the in-app controls.
+tasks.matching { it.name == "preBuild" }.configureEach {
+    doFirst {
+        check(file("src/main/res/drawable-nodpi/widget_face_unlock.png").exists()) {
+            "Run flutter test tool/render_widget_faces_test.dart before building the APK (or use tool/build_apk.sh)."
+        }
+    }
+}

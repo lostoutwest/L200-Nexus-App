@@ -62,3 +62,7 @@ The companion ESP32 firmware is maintained separately in
 
 The app expects the ESP32 to advertise as `L200-NEXUS` and uses the BLE and
 Wi-Fi protocol documented in [ESP32_PROTOCOL.md](ESP32_PROTOCOL.md).
+
+## App-matched widget builds
+
+Use `bash tool/build_apk.sh --debug --target-platform android-arm64` to render the actual in-app round button faces and build the APK. See [widget rendering](docs/WIDGET_APPEARANCE.md). Generated images have transparent corners; the Flutter component remains the single design source.

@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.*
+import android.graphics.Color
+import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
 import org.json.JSONObject
@@ -33,10 +35,19 @@ open class VehicleWidget : AppWidgetProvider() {
                         views.setOnClickPendingIntent(viewId, PendingIntent.getBroadcast(context, id * 10 + index, intent,
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                         val available = live && (command != "HORN" || status.optBoolean("horn_available"))
-                        views.setInt(viewId, "setColorFilter", if (available) 0xffff8c32.toInt() else 0xff756a60.toInt())
+                        val face = when (command) {
+                            "LOCK_TOGGLE" -> if (live && status.has("locked") && !status.optBoolean("locked")) "lock" else "unlock"
+                            "LIGHTS_TOGGLE" -> if (live && status.optBoolean("headlights")) "lights_off" else "lights_on"
+                            else -> "horn"
+                        }
+                        val resource = context.resources.getIdentifier("widget_face_" + face + if (available) "" else "_dim", "drawable", context.packageName)
+                        check(resource != 0) { "Run the app-button renderer before building widgets" }
+                        // Preserve the pixels from Flutter; no native tint or rectangular button background.
+                        views.setInt(viewId, "setColorFilter", Color.TRANSPARENT)
+                        views.setImageViewResource(viewId, resource)
                     }
-                    views.setImageViewResource(R.id.widget_locks,
-                        if (live && status.has("locked") && !status.optBoolean("locked")) R.drawable.ic_widget_unlock else R.drawable.ic_widget_lock)
+                    val notice = message !in listOf("Ready", "Command confirmed", "Device key ready")
+                    views.setViewVisibility(R.id.widget_status, if (notice) View.VISIBLE else View.GONE)
                     views.setTextViewText(R.id.widget_status, message)
                     manager.updateAppWidget(id, views)
                 }
