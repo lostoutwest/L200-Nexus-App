@@ -14,7 +14,7 @@ private = Path(a.private_dir)
 assert (private / 'certificate-sha256.txt').read_text().strip() == EXPECTED_CERT
 args = ['java', '-jar', a.signer, 'sign', '--ks', str(private / 'l200-personal.p12'),
         '--ks-key-alias', 'l200', '--ks-pass', 'file:' + str(private / 'store-password.txt'),
-        '--key-pass', 'file:' + str(private / 'store-password.txt'), '--out', a.output, a.input]
+        '--out', a.output, a.input]
 subprocess.run(args, check=True, capture_output=True)
 r = subprocess.run(['java', '-jar', a.signer, 'verify', '--verbose', '--print-certs', a.output],
                    check=True, capture_output=True, text=True)
