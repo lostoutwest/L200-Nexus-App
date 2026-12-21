@@ -2,6 +2,7 @@ package com.l200.sport
 
 import android.content.Intent
 import android.app.Activity
+import android.view.WindowManager
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -62,6 +63,15 @@ class MainActivity : FlutterActivity() {
                 } catch (error: Exception) {
                     fileResult = null
                     result.error("FILE_PICKER", error.message, null)
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.l200.sport/display")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "awake") result.notImplemented()
+                else {
+                    if (call.argument<Boolean>("enabled") == true) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    result.success(null)
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TruckBleService.CHANNEL)

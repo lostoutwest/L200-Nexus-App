@@ -6,6 +6,7 @@ import '../services/vehicle_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/analog_gauge.dart';
 import '../widgets/heritage_gauge.dart';
+import 'gps_speedometer_screen.dart';
 
 class HeritageDashboard extends StatefulWidget {
   const HeritageDashboard({
@@ -72,25 +73,7 @@ class _HeritageDashboardState extends State<HeritageDashboard> {
     return !age.isNegative && age < const Duration(seconds: 5);
   }
 
-  double? get _speed {
-    final position = widget.location.lastPosition;
-    if (position == null || widget.location.error != null) return null;
-    final age = DateTime.now().difference(position.timestamp);
-    if (age.isNegative ||
-        age > const Duration(seconds: 5) ||
-        !position.speed.isFinite ||
-        position.speed < 0 ||
-        !position.accuracy.isFinite ||
-        position.accuracy < 0 ||
-        position.accuracy > 20 ||
-        !position.speedAccuracy.isFinite ||
-        position.speedAccuracy < 0 ||
-        position.speedAccuracy > 1 ||
-        position.isMocked) {
-      return null;
-    }
-    return position.speed * 3.6;
-  }
+  double? get _speed => widget.location.speedKmh;
 
   bool get _stationary {
     final speed = _speed;
@@ -210,6 +193,10 @@ class _HeritageDashboardState extends State<HeritageDashboard> {
     await _save();
   }
 
+  void _openSpeedometer() => Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => GpsSpeedometerScreen(location: widget.location),
+  ));
+
   Widget _gauge(int index) {
     final kind = _preferences.assignments[_preferences.layout]![index];
     final key = ValueKey('heritage-slot-${_preferences.layout.name}-$index');
@@ -218,13 +205,16 @@ class _HeritageDashboardState extends State<HeritageDashboard> {
         key: key,
         behavior: HitTestBehavior.opaque,
         onLongPress: () => _configure(index),
+        onTap: kind == GaugeKind.speed ? _openSpeedometer : null,
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: _classicGauge(kind),
         ),
       );
     }
-    return HeritageGauge(
+    return GestureDetector(
+      onTap: kind == GaugeKind.speed ? _openSpeedometer : null,
+      child: HeritageGauge(
       key: key,
       kind: kind,
       value: _reading(kind),
@@ -232,7 +222,7 @@ class _HeritageDashboardState extends State<HeritageDashboard> {
           kind == GaugeKind.coolant &&
           !widget.service.vehicleState.waterTemperatureCalibrated,
       onLongPress: () => _configure(index),
-    );
+    ));
   }
 
   Widget _classicGauge(GaugeKind kind, {bool showReadout = true}) {

@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../widgets/analog_gauge.dart';
 import '../widgets/dash_switch_button.dart';
 import '../widgets/connection_sheet.dart';
+import '../widgets/phone_gps_card.dart';
 import 'heritage_dashboard.dart';
 import 'firmware_update_screen.dart';
 
@@ -984,122 +985,7 @@ class _ConnectionStatus extends StatelessWidget {
 
 class _LocationCard extends StatelessWidget {
   const _LocationCard({required this.locationService});
-
   final LocationService locationService;
-
   @override
-  Widget build(BuildContext context) {
-    final pos = locationService.lastPosition;
-    final error = locationService.error;
-
-    return AnimatedBuilder(
-      animation: locationService,
-      builder: (context, _) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            gradient: AppColors.blackShimmer,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black54,
-                blurRadius: 18,
-                offset: Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.gps_fixed, size: 18, color: AppColors.gold),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'GPS LOCATION',
-                    style: TextStyle(
-                      color: AppColors.paleGold,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.4,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (pos != null)
-                    Text(
-                      '±${pos.accuracy.toStringAsFixed(0)}m',
-                      style: const TextStyle(
-                        color: Color(0xFF9E967D),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (error != null)
-                Text(
-                  error,
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 13),
-                )
-              else if (pos == null)
-                const Row(
-                  children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.gold,
-                      ),
-                    ),
-                    SizedBox(width: 10),
-                    Text(
-                      'Acquiring GPS fix...',
-                      style: TextStyle(color: Color(0xFF9E967D), fontSize: 13),
-                    ),
-                  ],
-                )
-              else ...[
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.my_location,
-                      size: 14,
-                      color: Color(0xFF9E967D),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}',
-                      style: const TextStyle(
-                        color: Color(0xFFF2E9CD),
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const Icon(Icons.speed, size: 14, color: Color(0xFF9E967D)),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${(pos.speed * 3.6).toStringAsFixed(1)} km/h  ·  ${pos.heading.toStringAsFixed(0)}° heading',
-                      style: const TextStyle(
-                        color: Color(0xFF9E967D),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => PhoneGpsCard(location: locationService);
 }
