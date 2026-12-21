@@ -21,15 +21,15 @@ void main() {
         home: Scaffold(body: ConnectionSheet(provider: provider)),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('SET DEVICE KEY'),
+      find.text('PAIR THIS PHONE'),
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('SET DEVICE KEY').hitTestable(), findsOneWidget);
+    expect(find.text('PAIR THIS PHONE').hitTestable(), findsOneWidget);
     provider.dispose();
   });
   testWidgets('dashboard shows the prepared vehicle controls', (tester) async {

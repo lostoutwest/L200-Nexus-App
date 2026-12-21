@@ -74,6 +74,7 @@ void main() {
   });
 
   testWidgets('key entry disappears after setup and stays hidden on reopening', (tester) async {
+    try {
     final provider = VehicleServiceProvider();
     Widget screen() => MaterialApp(home: Scaffold(body: ConnectionSheet(provider: provider)));
     await tester.pumpWidget(screen());
@@ -100,5 +101,6 @@ void main() {
     expect(saved, isNull);
     await tester.pumpWidget(const SizedBox());
     provider.dispose();
+    } finally { debugDefaultTargetPlatformOverride = null; }
   });
 }
