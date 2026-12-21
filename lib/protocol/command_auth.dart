@@ -6,11 +6,34 @@ import 'package:crypto/crypto.dart';
 /// A fresh server challenge is fetched for every command; commands are never retried.
 class CommandAuth {
   static String? _keyHex;
+  static Future<String?> Function()? keyLoader;
+  static Future<void>? _restoring;
+  static int _revision = 0;
+
+  static void clear() { _revision++; _keyHex = null; }
+
+  /// Restores the same app-private key used by native Bluetooth and widgets.
+  static Future<void> ensureConfigured() async {
+    if (_keyHex != null) return;
+    final pending = _restoring;
+    if (pending != null) { await pending; }
+    else {
+      final revision = _revision;
+      final task = () async {
+        final saved = await keyLoader?.call();
+        if (_revision == revision && _keyHex == null && saved != null) configure(saved);
+      }();
+      _restoring = task;
+      try { await task; } finally { if (identical(_restoring, task)) _restoring = null; }
+    }
+    if (_keyHex == null) throw StateError('Pair this phone in Connection first');
+  }
 
   static void configure(String key) {
     if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(key.trim())) {
       throw const FormatException('Enter the 64-character device command key');
     }
+    _revision++;
     _keyHex = key.trim().toLowerCase();
   }
 

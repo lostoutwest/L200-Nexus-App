@@ -8,7 +8,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart'
 import 'package:permission_handler/permission_handler.dart';
 
 import '../services/service_provider.dart';
-import '../protocol/command_auth.dart';
+import '../services/device_key_storage.dart';
 import '../theme/app_theme.dart';
 
 class ConnectionSheet extends StatefulWidget {
@@ -24,7 +24,9 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
   late final VehicleServiceProvider _provider;
   List<ScanResult> _bleDevices = [];
   bool _isScanning = false;
-  bool _rememberKey = false;
+  bool _paired = false;
+  bool _pairingLoaded = false;
+  bool _savingKey = false;
   final _commandKey = TextEditingController();
   StreamSubscription<List<ScanResult>>? _scanSubscription;
 
@@ -33,15 +35,12 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
     super.initState();
     _provider = widget.provider;
     _provider.addListener(_onProviderUpdate);
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      NativeBleVehicleService.channel
-          .invokeMapMethod<String, dynamic>('status')
-          .then((value) {
-            if (mounted)
-              setState(() => _rememberKey = value?['keySaved'] == true);
-          })
-          .catchError((Object _) {});
-    }
+    DeviceKeyStorage.initialize();
+    DeviceKeyStorage.paired().then((ready) {
+      if (mounted) setState(() { _paired = ready; _pairingLoaded = true; });
+    }).catchError((Object _) {
+      if (mounted) setState(() => _pairingLoaded = true);
+    });
   }
 
   @override
@@ -51,6 +50,27 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
     _scanSubscription?.cancel();
     _bleDevices = [];
     super.dispose();
+  }
+
+  Future<void> _resetPairing() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset phone pairing?'),
+        content: const Text('You will need the device key to set up this phone again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('CANCEL')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('RESET')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await DeviceKeyStorage.reset();
+      if (mounted) setState(() => _paired = false);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
   }
 
   void _onProviderUpdate() {
@@ -132,14 +152,21 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
-                  'CONNECTION',
-                  style: TextStyle(
-                    color: AppColors.paleGold,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 2,
-                  ),
+                Row(
+                  children: [
+                    const Expanded(child: Text('CONNECTION', style: TextStyle(
+                      color: AppColors.paleGold, fontSize: 18,
+                      fontWeight: FontWeight.w900, letterSpacing: 2,
+                    ))),
+                    if (_paired)
+                      PopupMenuButton<String>(
+                        tooltip: 'Connection options',
+                        onSelected: (_) => _resetPairing(),
+                        itemBuilder: (_) => const [PopupMenuItem(
+                          value: 'reset', child: Text('Reset phone pairing'),
+                        )],
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 _statusTile(
@@ -150,51 +177,43 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                 ),
                 const SizedBox(height: 20),
 
-                TextField(
-                  controller: _commandKey,
-                  obscureText: true,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Device command key (64 hex characters)',
+                if (!_pairingLoaded) const LinearProgressIndicator(),
+                if (_pairingLoaded && !_paired) ...[
+                  const Text('ONE-TIME PHONE SETUP', style: TextStyle(
+                    color: AppColors.paleGold, fontWeight: FontWeight.bold,
+                  )),
+                  const SizedBox(height: 8),
+                  const Text('Enter your device key once. This phone will remember it for all controls and updates.'),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _commandKey,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: const InputDecoration(labelText: 'Device key'),
                   ),
-                ),
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-                  CheckboxListTile(
-                    value: _rememberKey,
-                    onChanged: (value) =>
-                        setState(() => _rememberKey = value ?? false),
-                    title: const Text('Remember key for home-screen controls'),
-                    subtitle: const Text(
-                      'Stored encrypted with Android Keystore. Bluetooth stays ready until Stop is pressed in its notification.',
-                    ),
-                  ),
-                TextButton(
-                  onPressed: () async {
-                    try {
-                      CommandAuth.configure(_commandKey.text);
-                      if (!kIsWeb &&
-                          defaultTargetPlatform == TargetPlatform.android) {
-                        await NativeBleVehicleService.channel
-                            .invokeMethod<void>('key', {
-                              'key': _commandKey.text.trim(),
-                              'remember': _rememberKey,
-                            });
+                  FilledButton(
+                    onPressed: _savingKey ? null : () async {
+                      setState(() => _savingKey = true);
+                      try {
+                        await DeviceKeyStorage.pair(_commandKey.text);
+                        if (!mounted) return;
+                        _commandKey.clear();
+                        setState(() => _paired = true);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Phone paired. Setup complete.')),
+                        );
+                      } catch (error) {
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('$error')),
+                        );
+                      } finally {
+                        if (mounted) setState(() => _savingKey = false);
                       }
-                      if (!mounted) return;
-                      _commandKey.clear();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Device key ready')),
-                      );
-                    } catch (error) {
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(SnackBar(content: Text('$error')));
-                    }
-                  },
-                  child: const Text('SET DEVICE KEY'),
-                ),
+                    },
+                    child: const Text('PAIR THIS PHONE'),
+                  ),
+                ],
                 if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                   TextButton.icon(
                     icon: const Icon(Icons.bluetooth_disabled),

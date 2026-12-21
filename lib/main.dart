@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'screens/dashboard_screen.dart';
 import 'theme/app_theme.dart';
+import 'services/device_key_storage.dart';
 
 void main() {
+  DeviceKeyStorage.initialize();
   runApp(const L200App());
 }
 

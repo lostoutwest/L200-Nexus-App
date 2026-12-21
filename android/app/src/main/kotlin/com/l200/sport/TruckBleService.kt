@@ -51,7 +51,6 @@ class TruckBleService : Service() {
     private var message = ""
     private var status = JSONObject()
     private var received = 0L
-    private var key: String? = null
     private var pending: Pending? = null
     private var generation = 0
     private var lastWidgetPaint = 0L
@@ -61,7 +60,7 @@ class TruckBleService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        key = DeviceKeyVault(this).load()
+        DeviceCredentials.key(this)
         try { foreground("Bluetooth starting") } catch (_: Exception) { stopSelf(); return }
         val bluetoothEvents = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED).apply { addAction(BluetoothAdapter.ACTION_STATE_CHANGED) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(bonds, bluetoothEvents, Context.RECEIVER_EXPORTED)
@@ -93,13 +92,7 @@ class TruckBleService : Service() {
     }
     fun snapshot(): Map<String, Any> = mapOf("connected" to ready, "label" to phase,
         "status" to status.toString(), "ageMs" to if (received == 0L) Long.MAX_VALUE else SystemClock.elapsedRealtime() - received,
-        "message" to message, "keySaved" to (prefs.getString("ciphertext", null) != null))
-    fun setKey(value: String, remember: Boolean) {
-        require(value.matches(Regex("[0-9a-fA-F]{64}"))) { "Enter the 64-character device key" }
-        DeviceKeyVault(this).save(value.lowercase(), remember)
-        key = value.lowercase()
-        display("Device key ready")
-    }
+        "message" to message, "keySaved" to (DeviceCredentials.snapshot(this)["saved"] == true))
     fun connectAddress(address: String) {
         require(BluetoothAdapter.checkBluetoothAddress(address))
         disconnect("Connecting")
@@ -261,7 +254,7 @@ class TruckBleService : Service() {
     fun send(action: String, callback: (String?) -> Unit) {
         if (!ready || gatt == null) { callback("Disconnected — tap again after reconnecting"); reconnect(); return }
         if (pending != null) { callback("Busy — tap again"); return }
-        if (key == null) { callback("Set the device key in Connection first"); return }
+        if (DeviceCredentials.key(this) == null) { callback("Set the device key in Connection first"); return }
         val p = Pending(action, callback, SystemClock.elapsedRealtime() + 5000)
         pending = p; display("Sending…"); readStatus()
         handler.postDelayed({ if (pending === p) retry("Command not confirmed; not retried") }, 5000)
@@ -277,7 +270,7 @@ class TruckBleService : Service() {
         if (command == "ALARM_ARM" && !snapshot.optBoolean("alarm_available")) { finish("Alarm is disabled"); return }
         val nonce = snapshot.optString("nonce")
         if (!nonce.matches(Regex("[0-9a-f]{32}"))) { finish("Invalid controller challenge"); return }
-        val secret = key ?: run { finish("Device key unavailable"); return }
+        val secret = DeviceCredentials.key(this) ?: run { finish("Device key unavailable"); return }
         val signature = BluetoothCommandPolicy.mac(secret, nonce, command)
         val bytes = JSONObject().put("command", command).put("nonce", nonce).put("mac", signature).toString().toByteArray(Charsets.UTF_8)
         p.nonce = nonce

@@ -21,8 +21,10 @@ class DeviceKeyVault(context: Context) {
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
+    fun hasSavedKey(): Boolean = prefs.contains("ciphertext") && prefs.contains("iv")
+    fun clear() { check(prefs.edit().remove("ciphertext").remove("iv").commit()) }
     fun save(key: String, remember: Boolean) {
-        if (!remember) { prefs.edit().remove("ciphertext").remove("iv").apply(); return }
+        if (!remember) { clear(); return }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, aes()) }
         val bytes = cipher.doFinal(key.toByteArray(Charsets.UTF_8))
         check(prefs.edit().putString("ciphertext", Base64.encodeToString(bytes, Base64.NO_WRAP))

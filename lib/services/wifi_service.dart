@@ -130,6 +130,7 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
     if (_commandBusy) throw StateError('Wait for the current command');
     _commandBusy = true;
     try {
+      await CommandAuth.ensureConfigured();
       final snapshot = await http
           .get(Uri.parse('$_baseUrl/api/status'))
           .timeout(_timeout);

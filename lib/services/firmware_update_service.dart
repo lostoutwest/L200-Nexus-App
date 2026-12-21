@@ -39,6 +39,7 @@ class FirmwareUpdateService {
   }
 
   Future<void> upload(Uint8List bytes, void Function(double) progress) async {
+    await CommandAuth.ensureConfigured();
     final snapshot = await status();
     if (snapshot['ota_supported'] != true ||
         snapshot['ota_ready'] != true ||

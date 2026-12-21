@@ -80,9 +80,12 @@ class MainActivity : FlutterActivity() {
                             result.success(null)
                         }
                         "key" -> {
-                            requireNotNull(service) { "Start Bluetooth first" }.setKey(requireNotNull(call.argument<String>("key")), call.argument<Boolean>("remember") == true)
+                            DeviceCredentials.save(this, requireNotNull(call.argument<String>("key")), call.argument<Boolean>("remember") != false)
                             result.success(null)
                         }
+                        "loadKey" -> result.success(DeviceCredentials.key(this))
+                        "keyStatus" -> result.success(DeviceCredentials.snapshot(this))
+                        "forgetKey" -> { DeviceCredentials.forget(this); result.success(null) }
                         "command" -> {
                             requireNotNull(service) { "Bluetooth is disconnected" }.send(requireNotNull(call.argument<String>("command"))) { error ->
                                 if (error == null) result.success(null) else result.error("COMMAND", error, null)
