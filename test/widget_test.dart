@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:l200_app/models/vehicle_state.dart';
 import 'package:l200_app/screens/dashboard_screen.dart';
@@ -15,6 +16,11 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    const keyChannel = MethodChannel('com.l200.sport/bluetooth');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(keyChannel, (call) async => {'ready': false, 'saved': false});
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(keyChannel, null));
     final provider = VehicleServiceProvider();
     await tester.pumpWidget(
       MaterialApp(
