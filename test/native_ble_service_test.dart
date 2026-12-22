@@ -4,6 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:l200_app/models/vehicle_state.dart';
 import 'package:l200_app/services/native_ble_service.dart';
 
+class RetryBleService extends NativeBleVehicleService {
+  RetryBleService() : super(initialState: const VehicleState.preview());
+  @override
+  Future<void> initialize() async {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = NativeBleVehicleService.channel;
@@ -61,4 +67,21 @@ void main() {
       service.dispose();
     },
   );
+  test('retry sends native reset without an actuator command', () async {
+    final methods = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          methods.add(call.method);
+          if (call.method == 'status') {
+            return {'connected': false, 'label': 'Retrying Bluetooth'};
+          }
+          return null;
+        });
+    final service = RetryBleService();
+    await service.retryConnection();
+    expect(methods, ['retry', 'status']);
+    expect(service.connectionLabel, 'Retrying Bluetooth');
+    service.dispose();
+  });
+
 }

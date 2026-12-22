@@ -17,6 +17,7 @@ class TruckBleService : Service() {
     companion object {
         const val CHANNEL = "com.l200.sport/bluetooth"
         const val STOP = "com.l200.sport.BLUETOOTH_STOP"
+        const val RETRY = "com.l200.sport.BLUETOOTH_RETRY"
         const val WIDGET = "com.l200.sport.WIDGET_COMMAND"
         val SERVICE: UUID = UUID.fromString("D7F0A100-3E91-4C25-9D8A-001122334455")
         val COMMAND: UUID = UUID.fromString("D7F0A101-3E91-4C25-9D8A-001122334455")
@@ -26,7 +27,8 @@ class TruckBleService : Service() {
             private set
         fun start(context: Context, action: String? = null) {
             val intent = Intent(context, TruckBleService::class.java)
-            if (action != null) intent.putExtra("widget_command", action).putExtra("issued_at", SystemClock.elapsedRealtime())
+            if (action == RETRY) intent.action = RETRY
+            else if (action != null) intent.putExtra("widget_command", action).putExtra("issued_at", SystemClock.elapsedRealtime())
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
         }
         fun permitted(context: Context): Boolean = Build.VERSION.SDK_INT < 31 ||
@@ -54,6 +56,7 @@ class TruckBleService : Service() {
     private var pending: Pending? = null
     private var generation = 0
     private var lastWidgetPaint = 0L
+    private val connectionWindow = BluetoothConnectionWindow()
     private data class Pending(val command: String, val callback: (String?) -> Unit,
         val deadline: Long, var nonce: String? = null)
     override fun onBind(intent: Intent?) = null
@@ -70,6 +73,7 @@ class TruckBleService : Service() {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { enabled = false; stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == RETRY && !ready) { disconnect("Retrying Bluetooth"); attempts = 0; reconnect() }
         intent?.getStringExtra("widget_command")?.let { action ->
             if (!BluetoothCommandPolicy.freshClick(SystemClock.elapsedRealtime(), intent.getLongExtra("issued_at", 0))) {
                 display("Tap expired — tap again"); return@let
@@ -99,7 +103,8 @@ class TruckBleService : Service() {
         connect(adapter.getRemoteDevice(address))
     }
     fun reconnect() {
-        if (!enabled || ready || connecting || scanning || !permitted(this)) return
+        if (!enabled || ready || connecting || scanning) return
+        if (!permitted(this)) { phase = "Allow Nearby devices in Settings"; paint(); return }
         if (adapter?.isEnabled != true) { display("Bluetooth is off"); return }
         val address = prefs.getString("device", null)
         if (address != null && attempts % 3 != 2) connect(adapter.getRemoteDevice(address)) else scan()
@@ -134,8 +139,16 @@ class TruckBleService : Service() {
         try {
             gatt = device.connectGatt(this, false, callbacks, BluetoothDevice.TRANSPORT_LE)
             val connection = gatt
-            handler.postDelayed({ if (gatt === connection && !ready) retry("Connection timed out") }, 12000)
+            if (connection != null) watch(connection, BluetoothConnectionWindow.Stage.CONNECTING)
         } catch (_: Exception) { retry("Connection unavailable") }
+    }
+    private fun watch(connection: BluetoothGatt, stage: BluetoothConnectionWindow.Stage) {
+        val ticket = connectionWindow.begin(stage)
+        handler.postDelayed({
+            if (current(connection) && !ready && connectionWindow.current(ticket)) {
+                retry(if (stage == BluetoothConnectionWindow.Stage.PAIRING) "Pairing timed out — accept the Android pairing prompt" else "Bluetooth setup timed out")
+            }
+        }, stage.timeoutMs)
     }
     private fun current(connection: BluetoothGatt) = enabled && gatt === connection
     private val callbacks = object : BluetoothGattCallback() {
@@ -143,10 +156,11 @@ class TruckBleService : Service() {
             if (!current(g)) return@post
             if (code == BluetoothGatt.GATT_SUCCESS && state == BluetoothProfile.STATE_CONNECTED) {
                 if (g.device.bondState != BluetoothDevice.BOND_BONDED) {
-                    phase = "Pair with L200 in Android"; paint()
+                    watch(g, BluetoothConnectionWindow.Stage.PAIRING)
+                    phase = "Accept the Android L200 pairing prompt"; paint()
                     if (g.device.bondState == BluetoothDevice.BOND_NONE && !g.device.createBond()) retry("Pair in the app first")
                 } else setup(g)
-            } else retry("Reconnecting")
+            } else retry("Bluetooth disconnected (GATT $code)")
         } }
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, code: Int) { handler.post { if (current(g) && !g.discoverServices()) retry("Service discovery failed") } }
         override fun onServicesDiscovered(g: BluetoothGatt, code: Int) { handler.post {
@@ -187,12 +201,18 @@ class TruckBleService : Service() {
             }
             val connection = gatt ?: return
             val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
-            if (device?.address == connection.device.address && device.bondState == BluetoothDevice.BOND_BONDED) setup(connection)
+            if (device?.address == connection.device.address) {
+                when (device.bondState) {
+                    BluetoothDevice.BOND_BONDED -> setup(connection)
+                    BluetoothDevice.BOND_NONE -> retry("Pairing failed or cancelled — retry in the app")
+                }
+            }
         }
     }
     private fun setup(connection: BluetoothGatt) {
         if (settingUp) return
         settingUp = true
+        watch(connection, BluetoothConnectionWindow.Stage.SETUP)
         phase = "Preparing Bluetooth"; paint()
         connection.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
         if (!connection.requestMtu(517) && !connection.discoverServices()) retry("Bluetooth setup failed")
@@ -284,7 +304,7 @@ class TruckBleService : Service() {
         message = error ?: "Command confirmed"; paint(); p?.callback?.invoke(error)
     }
     private fun disconnect(label: String) {
-        generation++; stopScan(); ready = false; connecting = false; readBusy = false; settingUp = false
+        generation++; connectionWindow.cancel(); stopScan(); ready = false; connecting = false; readBusy = false; settingUp = false
         commandChar = null; statusChar = null; received = 0L; status = JSONObject(); phase = label; message = label
         val old = gatt; gatt = null
         try { old?.disconnect(); old?.close() } catch (_: Exception) { }

@@ -85,34 +85,49 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
 
     try {
       await [Permission.bluetoothScan, Permission.bluetoothConnect].request();
-    } catch (_) {}
-
-    await FlutterBluePlus.stopScan();
-    _scanSubscription?.cancel();
-    _scanSubscription = FlutterBluePlus.scanResults.listen((results) {
+      await FlutterBluePlus.stopScan();
+      await _scanSubscription?.cancel();
       if (!mounted) return;
-      for (final r in results) {
-        final name = r.device.platformName.isNotEmpty
-            ? r.device.platformName
-            : r.advertisementData.advName;
-        if (name.isNotEmpty &&
-            !_bleDevices.any((d) => d.device.remoteId == r.device.remoteId)) {
-          setState(() => _bleDevices.add(r));
+      _scanSubscription = FlutterBluePlus.scanResults.listen((results) {
+        if (!mounted) return;
+        for (final r in results) {
+          final name = r.device.platformName.isNotEmpty
+              ? r.device.platformName
+              : r.advertisementData.advName;
+          if (name.isNotEmpty &&
+              !_bleDevices.any((d) => d.device.remoteId == r.device.remoteId)) {
+            setState(() => _bleDevices.add(r));
+          }
         }
-      }
-    });
-
-    try {
+      });
       await FlutterBluePlus.startScan(timeout: const Duration(seconds: 10));
-    } catch (_) {}
-    await FlutterBluePlus.stopScan();
-    if (mounted) setState(() => _isScanning = false);
+      // startScan completes when scanning STARTS, not when its timeout ends.
+      await FlutterBluePlus.isScanning.where((active) => !active).first;
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Bluetooth scan failed: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isScanning = false);
+    }
   }
 
-  void _connectBle(BluetoothDevice device) {
-    final ble = _provider.bleService;
-    if (ble != null) ble.connectTo(device);
-    Navigator.pop(context);
+  Future<void> _connectBle(BluetoothDevice device) async {
+    try {
+      await FlutterBluePlus.stopScan();
+      final ble = _provider.bleService;
+      if (ble == null) throw StateError('Bluetooth is not started');
+      await ble.connectTo(device);
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Bluetooth connection failed: $error')),
+        );
+      }
+    }
   }
 
   @override

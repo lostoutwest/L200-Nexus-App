@@ -38,7 +38,8 @@ class NativeBleVehicleService extends BleVehicleService {
         Permission.bluetoothConnect,
         Permission.location,
       ].request();
-      if (permissions[Permission.bluetoothConnect]?.isDenied == true) {
+      if (permissions[Permission.bluetoothConnect]?.isDenied == true ||
+          permissions[Permission.bluetoothConnect]?.isPermanentlyDenied == true) {
         _label = 'Allow Nearby devices in Settings';
         notifyListeners();
         return;
@@ -101,7 +102,19 @@ class NativeBleVehicleService extends BleVehicleService {
 
   @override
   void stopScanAndRetry() {
-    unawaited(initialize());
+    unawaited(retryConnection());
+  }
+
+  Future<void> retryConnection() async {
+    await initialize();
+    if (_closed) return;
+    try {
+      await channel.invokeMethod<void>('retry');
+      await refreshStatus();
+    } on PlatformException catch (error) {
+      _label = error.message ?? 'Bluetooth retry failed';
+      if (!_closed) notifyListeners();
+    }
   }
 
   Future<void> _command(String command) async {
