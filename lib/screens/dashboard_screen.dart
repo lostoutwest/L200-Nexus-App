@@ -145,8 +145,9 @@ class _DashboardScreenState extends State<DashboardScreen>
             padding: EdgeInsets.zero,
             icon: const Icon(Icons.speed),
             onPressed: () {
-              setState(() => _showHeritage = true);
-              if (MediaQuery.orientationOf(context) != Orientation.landscape) {
+              if (MediaQuery.orientationOf(context) == Orientation.landscape) {
+                setState(() => _showHeritage = true);
+              } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
@@ -807,7 +808,7 @@ class _DashboardScreenState extends State<DashboardScreen>
             child: Container(
               height: 72,
               alignment: Alignment.center,
-              child: phase == EnginePhase.cranking
+              child: phase == EnginePhase.cranking && _crankAnimation != null
                   ? AnimatedBuilder(
                       animation: _crankAnimation!,
                       builder: (context, _) {
