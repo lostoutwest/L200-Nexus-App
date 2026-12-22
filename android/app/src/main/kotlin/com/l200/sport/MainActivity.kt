@@ -9,6 +9,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var phoneWifi: PhoneWifi? = null
+    override fun onDestroy() { phoneWifi?.dispose(); super.onDestroy() }
     private var fileResult: MethodChannel.Result? = null
     private val firmwareRequest = 6201
 
@@ -50,6 +52,9 @@ class MainActivity : FlutterActivity() {
     }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        phoneWifi = PhoneWifi(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.l200.sport/wifi")
+            .setMethodCallHandler { call, result -> phoneWifi!!.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.l200.sport/firmware")
             .setMethodCallHandler { call, result ->
                 if (call.method != "pickFirmware") { result.notImplemented(); return@setMethodCallHandler }

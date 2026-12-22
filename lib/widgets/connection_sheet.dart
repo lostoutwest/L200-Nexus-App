@@ -1,3 +1,4 @@
+import 'phone_wifi_controls.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -426,35 +427,7 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: AppColors.gold.withValues(alpha: 0.2),
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.info_outline,
-                        size: 16,
-                        color: Color(0xFF9E967D),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Connect your phone to the "L200-NEXUS" WiFi network.\nUse the per-device WiFi password supplied during USB setup.',
-                          style: const TextStyle(
-                            color: Color(0xFF9E967D),
-                            fontSize: 12,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                const PhoneWifiControls(),
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
