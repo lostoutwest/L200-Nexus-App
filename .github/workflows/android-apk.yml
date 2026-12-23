@@ -25,6 +25,7 @@ jobs:
           flutter-version: '3.44.4'
           cache: true
       - run: flutter pub get
+      - run: dart format lib/screens/dashboard_screen.dart lib/services/link_signal_service.dart lib/services/service_provider.dart lib/widgets/analog_gauge.dart lib/widgets/signal_gauge.dart test/link_signal_test.dart
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - name: Render exact app button faces with transparent corners

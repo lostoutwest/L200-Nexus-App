@@ -43,8 +43,8 @@ class _DashboardScreenState extends State<DashboardScreen>
     _ownsService = widget.service == null;
     _service = widget.service ?? VehicleServiceProvider();
     _signals = LinkSignalService(
-      bluetoothConnected: () => _service is VehicleServiceProvider && (_service as VehicleServiceProvider).bleService?.isConnected == true,
-      wifiConnected: () => _service is VehicleServiceProvider && (_service as VehicleServiceProvider).wifiService?.isConnected == true,
+      bluetoothConnected: () => _service is VehicleServiceProvider && _service.bleService?.isConnected == true,
+      wifiConnected: () => _service is VehicleServiceProvider && _service.wifiService?.isConnected == true,
     );
     _signals.addListener(_onLocationChanged);
     if (widget.autoStart) { _service.initialize(); _signals.start(); }
