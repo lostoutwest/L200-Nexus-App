@@ -93,6 +93,12 @@ class VehicleServiceProvider extends ChangeNotifier implements VehicleService {
     }
   }
 
+  Future<void> connectWifi() async {
+    if (_disposed) return;
+    _startWifi();
+    await _wifiService?.initialize();
+  }
+
   void _startWifi() {
     if (_disposed || _wifiService != null) return;
     _wifiService = WifiVehicleService(initialState: _vehicleState);

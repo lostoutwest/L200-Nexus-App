@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/vehicle_state.dart';
@@ -39,6 +40,13 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
 
   @override
   Future<void> initialize() async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await const MethodChannel('com.l200.sport/wifi').invokeMethod<void>('route');
+      } on PlatformException catch (_) {
+        // Normal routing may still work; the controller response decides connection state.
+      } on MissingPluginException catch (_) {}
+    }
     _tryConnect();
   }
 
@@ -64,11 +72,15 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
       final response = await http
           .get(Uri.parse('$_baseUrl/api/status'))
           .timeout(_timeout);
-      return response.statusCode == 200;
+      if (response.statusCode != 200) return false;
+      return isControllerStatus(jsonDecode(response.body));
     } catch (_) {
       return false;
     }
   }
+
+  static bool isControllerStatus(Object? value) =>
+      value is Map<String, dynamic> && value['protocol'] == 2 && value['locked'] is bool;
 
   void _scheduleRetry() {
     _retryTimer?.cancel();
@@ -90,7 +102,9 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
           .get(Uri.parse('$_baseUrl/api/status'))
           .timeout(_timeout);
       if (response.statusCode == 200) {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
+        final decoded = jsonDecode(response.body);
+        if (!isControllerStatus(decoded)) { _handleLostConnection(); return; }
+        final json = decoded as Map<String, dynamic>;
         _vehicleState = VehicleState.fromJson(json, fallback: _vehicleState);
         if (!_connected) {
           _connected = true;

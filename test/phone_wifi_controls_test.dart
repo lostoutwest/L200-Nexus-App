@@ -2,59 +2,42 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:l200_app/widgets/phone_wifi_controls.dart';
+import 'package:l200_app/services/wifi_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  tearDown(() {
-    messenger.setMockMethodCallHandler(PhoneWifiControls.channel, null);
-    messenger.setMockMethodCallHandler(permissions, null);
-  });
-  testWidgets('scan shows actual returned networks and waits for explicit selection', (tester) async {
+  tearDown(() => messenger.setMockMethodCallHandler(PhoneWifiControls.channel, null));
+  testWidgets('one button opens normal Wi-Fi panel and never requests a temporary network', (tester) async {
     final calls = <String>[];
-    messenger.setMockMethodCallHandler(permissions, (call) async {
-      if (call.method == 'requestPermissions') return {for (final p in call.arguments as List) p: 1};
-      return 1;
-    });
-    messenger.setMockMethodCallHandler(PhoneWifiControls.channel, (call) async {
-      calls.add(call.method);
-      if (call.method == 'status') return {'enabled': true, 'message': '', 'joined': null};
-      if (call.method == 'scan') return {'fresh': false, 'networks': [
-        {'ssid': 'L200-NEXUS', 'security': 'WPA2', 'rssi': -42, 'ageSeconds': 5},
-      ]};
-      return null;
-    });
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: PhoneWifiControls()))));
+    var started = 0;
+    messenger.setMockMethodCallHandler(PhoneWifiControls.channel, (call) async { calls.add(call.method); return null; });
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PhoneWifiControls(connected: false, onConnect: () async { started++; }))));
+    expect(find.byType(OutlinedButton), findsOneWidget);
+    expect(find.text('Wi-Fi not connected to ute'), findsOneWidget);
+    await tester.tap(find.text('Connect to ute'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Scan networks'));
-    await tester.pumpAndSettle();
-    expect(find.text('L200-NEXUS'), findsOneWidget);
-    expect(find.textContaining('cached results'), findsOneWidget);
-    expect(calls.where((c) => c == 'join'), isEmpty);
-    await tester.tap(find.text('L200-NEXUS'));
-    await tester.pumpAndSettle();
-    expect(find.text('Wi-Fi password'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'temporary-password');
-    await tester.tap(find.text('Connect'));
-    await tester.pumpAndSettle();
-    expect(calls.where((c) => c == 'join').length, 1);
-    await tester.pumpWidget(const SizedBox());
+    expect(started, 1);
+    expect(calls, ['panel']);
+    expect(find.byType(TextField), findsNothing);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: PhoneWifiControls(connected: true))));
+    expect(find.text('Wi-Fi connected to ute'), findsOneWidget);
+    final icon = tester.widget<Icon>(find.byKey(const Key('wifi-controller-indicator')));
+    expect(icon.color, Colors.greenAccent);
   });
-  testWidgets('wifi off disables scan and opens the system panel', (tester) async {
-    var panels = 0;
-    messenger.setMockMethodCallHandler(PhoneWifiControls.channel, (call) async {
-      if (call.method == 'status') return {'enabled': false, 'message': ''};
-      if (call.method == 'panel') panels++;
-      return null;
-    });
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: PhoneWifiControls())));
+  testWidgets('panel failure remains disconnected and shows help', (tester) async {
+    messenger.setMockMethodCallHandler(PhoneWifiControls.channel, (call) async { throw PlatformException(code: 'WIFI', message: 'Wi-Fi unavailable'); });
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: PhoneWifiControls(connected: false))));
+    await tester.tap(find.text('Connect to ute'));
     await tester.pumpAndSettle();
-    final button = tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Scan networks'));
-    expect(button.onPressed, isNull);
-    await tester.tap(find.text('Turn Wi-Fi on'));
-    await tester.pumpAndSettle();
-    expect(panels, 1);
-    await tester.pumpWidget(const SizedBox());
+    expect(find.text('Wi-Fi unavailable'), findsOneWidget);
+    expect(find.text('Wi-Fi not connected to ute'), findsOneWidget);
+    expect(tester.widget<Icon>(find.byKey(const Key('wifi-controller-indicator'))).color, Colors.redAccent);
+  });
+  test('only a real L200 status can make Wi-Fi connected', () {
+    expect(WifiVehicleService.isControllerStatus({'protocol': 2, 'locked': false}), isTrue);
+    for (final invalid in [null, '<html>OK</html>', {}, {'protocol': 2}, {'locked': true}, {'protocol': 1, 'locked': true}]) {
+      expect(WifiVehicleService.isControllerStatus(invalid), isFalse);
+    }
   });
 }

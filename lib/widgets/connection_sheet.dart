@@ -396,38 +396,10 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                         ),
                       ),
                     ),
-                    if (wifi != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: wifi.isConnected
-                              ? Colors.greenAccent.withValues(alpha: 0.15)
-                              : Colors.redAccent.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: wifi.isConnected
-                                ? Colors.greenAccent.withValues(alpha: 0.4)
-                                : Colors.redAccent.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: Text(
-                          wifi.connectionLabel,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: wifi.isConnected
-                                ? Colors.greenAccent
-                                : Colors.redAccent,
-                          ),
-                        ),
-                      ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                const PhoneWifiControls(),
+                PhoneWifiControls(connected: wifi?.isConnected == true, onConnect: _provider.connectWifi),
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
