@@ -42,6 +42,8 @@ class TruckBleService : Service() {
     private var commandChar: BluetoothGattCharacteristic? = null
     private var statusChar: BluetoothGattCharacteristic? = null
     private var scanning = false
+    private var activeScan: ScanCallback? = null
+    private val reconnectPolicy = BluetoothReconnectPolicy()
     private var connecting = false
     private var ready = false
     private var readBusy = false
@@ -77,7 +79,8 @@ class TruckBleService : Service() {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { enabled = false; stopSelf(); return START_NOT_STICKY }
-        if (intent?.action == RETRY && !ready) { disconnect("Retrying Bluetooth"); attempts = 0; reconnect() }
+        if (intent?.action == RETRY && !ready && !scanning) { disconnect("Retrying Bluetooth"); attempts = 0; reconnect() }
+        else reconnect()
         intent?.getStringExtra("widget_command")?.let { action ->
             if (!BluetoothCommandPolicy.freshClick(SystemClock.elapsedRealtime(), intent.getLongExtra("issued_at", 0))) {
                 display("Tap expired — tap again"); return@let
@@ -86,7 +89,8 @@ class TruckBleService : Service() {
             if (!ready) { display("Connecting — tap again when ready"); reconnect() }
             else send(action) { error -> display(error ?: "Command confirmed") }
         }
-        return START_NOT_STICKY
+        // Restore the connection service if Android reclaims it, without replaying a widget tap.
+        return START_STICKY
     }
     private fun foreground(text: String) {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -124,32 +128,59 @@ class TruckBleService : Service() {
         if (!enabled || ready || connecting || scanning) return
         if (!permitted(this)) { phase = "Allow Nearby devices in Settings"; paint(); return }
         if (adapter?.isEnabled != true) { display("Bluetooth is off"); return }
-        val address = prefs.getString("device", null)
-        if (address != null && attempts % 3 != 2) connect(adapter.getRemoteDevice(address)) else scan()
+        val wait = reconnectPolicy.delayBeforeScan(SystemClock.elapsedRealtime())
+        if (wait > 0) {
+            val epoch = generation
+            handler.postDelayed({ if (epoch == generation) reconnect() }, wait)
+            return
+        }
+        scan()
     }
     private fun scan() {
-        phase = "Scanning for L200"
+        if (!enabled || scanning || connecting || ready) return
+        // A filtered scan can continue when Android turns the screen off. Stay
+        // listening while the ute is away instead of cycling direct connects
+        // with long timeouts and exponential backoff.
+        val saved = prefs.getString("device", null)
+        val filters = if (saved != null && BluetoothAdapter.checkBluetoothAddress(saved)) {
+            listOf(ScanFilter.Builder().setDeviceAddress(saved).build())
+        } else {
+            listOf(ScanFilter.Builder().setDeviceName("L200-NEXUS").build(),
+                ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build())
+        }
+        val callback = object : ScanCallback() {
+            override fun onScanResult(type: Int, result: ScanResult) { handler.post {
+                if (!scanning || activeScan !== this) return@post
+                val match = if (saved != null && BluetoothAdapter.checkBluetoothAddress(saved)) {
+                    result.device.address.equals(saved, ignoreCase = true)
+                } else {
+                    result.scanRecord?.deviceName == "L200-NEXUS" ||
+                        result.scanRecord?.serviceUuids?.contains(ParcelUuid(SERVICE)) == true
+                }
+                if (match) { stopScan(); connect(result.device) }
+            } }
+            override fun onScanFailed(code: Int) { handler.post {
+                if (activeScan !== this) return@post
+                retry("Bluetooth scan failed ($code)")
+            } }
+        }
+        activeScan = callback
         scanning = true
+        phase = "Looking for your L200"
+        message = "Waiting for the ute to come into range"
         try {
-            adapter.bluetoothLeScanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCallback)
-            val epoch = generation
-            handler.postDelayed({ if (epoch == generation && scanning) { stopScan(); retry("Truck out of range") } }, 10000)
-        } catch (_: Exception) { scanning = false; retry("Bluetooth scan unavailable") }
+            val scanner = adapter.bluetoothLeScanner ?: throw IllegalStateException("Scanner unavailable")
+            reconnectPolicy.scanStarted(SystemClock.elapsedRealtime())
+            scanner.startScan(filters, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
+            foreground("Looking for your L200 — will reconnect in range")
+        } catch (_: Exception) { retry("Bluetooth scan unavailable") }
         paint()
     }
-    private val scanCallback = object : ScanCallback() {
-        override fun onScanResult(type: Int, result: ScanResult) { handler.post {
-            if (!scanning) return@post
-            val name = result.scanRecord?.deviceName ?: result.device.name
-            if (name == "L200-NEXUS" || result.scanRecord?.serviceUuids?.contains(ParcelUuid(SERVICE)) == true) {
-                stopScan(); connect(result.device)
-            }
-        } }
-        override fun onScanFailed(code: Int) { handler.post { stopScan(); retry("Scan failed ($code)") } }
-    }
     private fun stopScan() {
-        if (scanning) try { adapter.bluetoothLeScanner?.stopScan(scanCallback) } catch (_: Exception) { }
+        val callback = activeScan
+        activeScan = null
         scanning = false
+        if (callback != null) try { adapter.bluetoothLeScanner?.stopScan(callback) } catch (_: Exception) { }
     }
     private fun connect(device: BluetoothDevice) {
         if (connecting || ready || !enabled) return
@@ -158,6 +189,7 @@ class TruckBleService : Service() {
             gatt = device.connectGatt(this, false, callbacks, BluetoothDevice.TRANSPORT_LE)
             val connection = gatt
             if (connection != null) watch(connection, BluetoothConnectionWindow.Stage.CONNECTING)
+            else retry("Connection unavailable")
         } catch (_: Exception) { retry("Connection unavailable") }
     }
     private fun watch(connection: BluetoothGatt, stage: BluetoothConnectionWindow.Stage) {
@@ -334,12 +366,13 @@ class TruckBleService : Service() {
         val old = gatt; gatt = null
         try { old?.disconnect(); old?.close() } catch (_: Exception) { }
         if (pending != null) finish("Command not confirmed; not retried")
+        if (enabled) try { foreground(label) } catch (_: Exception) { }
         paint()
     }
     private fun retry(label: String) {
         disconnect(label); attempts++
         val epoch = generation
-        val delay = (2000L shl (attempts - 1).coerceAtMost(4)).coerceAtMost(30000)
+        val delay = reconnectPolicy.retryDelay(attempts)
         handler.postDelayed({ if (epoch == generation) reconnect() }, delay)
     }
     fun display(text: String) { message = text; paint() }
