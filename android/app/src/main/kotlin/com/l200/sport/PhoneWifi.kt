@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.*
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
 import io.flutter.plugin.common.MethodChannel
@@ -39,6 +41,15 @@ class PhoneWifi(private val activity: Activity) {
     fun handle(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
+                "signals" -> {
+                    val cm = activity.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val network = routed
+                    val caps = network?.let { cm.getNetworkCapabilities(it) }
+                    val info = if (Build.VERSION.SDK_INT >= 29) caps?.transportInfo as? WifiInfo
+                        else @Suppress("DEPRECATION") (activity.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).connectionInfo
+                    val rssi = info?.rssi?.takeIf { caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true && it in -126..-1 }
+                    result.success(mapOf("bluetooth" to TruckBleService.instance?.signal(), "wifi" to rssi))
+                }
                 "route", "panel" -> {
                     val cm = activity.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                     monitor(cm)

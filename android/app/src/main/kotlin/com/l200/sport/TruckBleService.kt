@@ -46,6 +46,10 @@ class TruckBleService : Service() {
     private var ready = false
     private var readBusy = false
     private var readId = 0
+    private var rssiBusy = false
+    private var rssiId = 0
+    private var signalRssi: Int? = null
+    private var signalAt = 0L
     private var settingUp = false
     private var attempts = 0
     private var enabled = true
@@ -97,6 +101,20 @@ class TruckBleService : Service() {
     fun snapshot(): Map<String, Any> = mapOf("connected" to ready, "label" to phase,
         "status" to status.toString(), "ageMs" to if (received == 0L) Long.MAX_VALUE else SystemClock.elapsedRealtime() - received,
         "message" to message, "keySaved" to (DeviceCredentials.snapshot(this)["saved"] == true))
+    fun signal(): Int? = signalRssi?.takeIf { ready && signalAt != 0L && SystemClock.elapsedRealtime() - signalAt <= 6000 }
+    private fun readSignal() {
+        if (!permitted(this)) { disconnect("Allow Nearby devices in Settings"); return }
+        val connection = gatt ?: return
+        if (!ready || readBusy || rssiBusy || pending != null) return
+        rssiBusy = true
+        val id = ++rssiId
+        if (!connection.readRemoteRssi()) { rssiBusy = false; readStatus(); return }
+        handler.postDelayed({
+            if (current(connection) && rssiBusy && rssiId == id) {
+                rssiBusy = false; signalRssi = null; readStatus()
+            }
+        }, 1500)
+    }
     fun connectAddress(address: String) {
         require(BluetoothAdapter.checkBluetoothAddress(address))
         disconnect("Connecting")
@@ -162,6 +180,13 @@ class TruckBleService : Service() {
                 } else setup(g)
             } else retry("Bluetooth disconnected (GATT $code)")
         } }
+        override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, code: Int) { handler.post {
+            if (!current(g) || !rssiBusy) return@post
+            rssiBusy = false
+            signalRssi = if (code == BluetoothGatt.GATT_SUCCESS && rssi in -126..-1) rssi else null
+            signalAt = SystemClock.elapsedRealtime()
+            if (!readBusy) readStatus()
+        } }
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, code: Int) { handler.post { if (current(g) && !g.discoverServices()) retry("Service discovery failed") } }
         override fun onServicesDiscovered(g: BluetoothGatt, code: Int) { handler.post {
             if (!current(g)) return@post
@@ -218,7 +243,7 @@ class TruckBleService : Service() {
         if (!connection.requestMtu(517) && !connection.discoverServices()) retry("Bluetooth setup failed")
     }
     private fun readStatus() {
-        if (readBusy) return
+        if (readBusy || rssiBusy) return
         val characteristic = statusChar ?: return
         val connection = gatt ?: return
         readBusy = true
@@ -304,7 +329,7 @@ class TruckBleService : Service() {
         message = error ?: "Command confirmed"; paint(); p?.callback?.invoke(error)
     }
     private fun disconnect(label: String) {
-        generation++; connectionWindow.cancel(); stopScan(); ready = false; connecting = false; readBusy = false; settingUp = false
+        generation++; rssiBusy = false; signalRssi = null; signalAt = 0L; rssiId++; connectionWindow.cancel(); stopScan(); ready = false; connecting = false; readBusy = false; settingUp = false
         commandChar = null; statusChar = null; received = 0L; status = JSONObject(); phase = label; message = label
         val old = gatt; gatt = null
         try { old?.disconnect(); old?.close() } catch (_: Exception) { }
@@ -322,7 +347,7 @@ class TruckBleService : Service() {
     private val poll = object : Runnable {
         override fun run() {
             if (!enabled) return
-            if (ready && pending == null && !readBusy) readStatus()
+            if (ready && pending == null && !readBusy && !rssiBusy) readSignal()
             handler.postDelayed(this, 2000)
         }
     }

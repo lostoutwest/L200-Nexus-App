@@ -52,6 +52,7 @@ class VehicleServiceProvider extends ChangeNotifier implements VehicleService {
   Future<void> initialize() async {
     _startBle();
     _startBleFallbackTimer();
+    _startWifi();
   }
 
   void _startBle() {

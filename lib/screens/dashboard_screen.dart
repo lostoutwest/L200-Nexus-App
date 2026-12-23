@@ -1,3 +1,5 @@
+import '../services/link_signal_service.dart';
+import '../widgets/signal_gauge.dart';
 import 'package:flutter/material.dart';
 
 import '../models/vehicle_state.dart';
@@ -27,6 +29,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     with TickerProviderStateMixin {
   late final VehicleService _service;
   late final bool _ownsService;
+  late final LinkSignalService _signals;
   final LocationService _locationService = LocationService();
   AnimationController? _crankAnimation;
   String _rgbEffect = 'solid';
@@ -39,7 +42,12 @@ class _DashboardScreenState extends State<DashboardScreen>
     super.initState();
     _ownsService = widget.service == null;
     _service = widget.service ?? VehicleServiceProvider();
-    if (widget.autoStart) _service.initialize();
+    _signals = LinkSignalService(
+      bluetoothConnected: () => _service is VehicleServiceProvider && (_service as VehicleServiceProvider).bleService?.isConnected == true,
+      wifiConnected: () => _service is VehicleServiceProvider && (_service as VehicleServiceProvider).wifiService?.isConnected == true,
+    );
+    _signals.addListener(_onLocationChanged);
+    if (widget.autoStart) { _service.initialize(); _signals.start(); }
     _service.addListener(_onServiceUpdate);
     _locationService.addListener(_onLocationChanged);
     if (widget.autoStart) _locationService.start();
@@ -50,6 +58,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.autoStart && widget.autoStart) {
       _service.initialize();
+      _signals.start();
       _locationService.start();
     }
   }
@@ -60,6 +69,8 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (_ownsService) _service.dispose();
     _locationService.removeListener(_onLocationChanged);
     _locationService.dispose();
+    _signals.removeListener(_onLocationChanged);
+    _signals.dispose();
     _crankAnimation?.dispose();
     super.dispose();
   }
@@ -334,16 +345,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: AnalogGauge(
-                  title: 'Signal',
-                  value: vehicle.signalRssi.toDouble(),
-                  minimum: -100,
-                  maximum: 0,
-                  unit: ' dBm',
-                  majorDivisions: 5,
-                  decimalPlaces: 0,
-                  warningUntil: -80,
-                ),
+                child: SignalGauge(bluetooth: _signals.bluetooth, wifi: _signals.wifi),
               ),
             ],
           ),
