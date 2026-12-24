@@ -6,20 +6,28 @@ import 'package:flutter/services.dart';
 import '../services/firmware_update_service.dart';
 
 class FirmwareUpdateScreen extends StatefulWidget {
-  const FirmwareUpdateScreen({super.key});
+  const FirmwareUpdateScreen({super.key, this.updater});
+  final FirmwareUpdateService? updater;
   @override
   State<FirmwareUpdateScreen> createState() => _FirmwareUpdateScreenState();
 }
 
 class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
-  final _updater = FirmwareUpdateService();
+  late final _updater = widget.updater ?? FirmwareUpdateService();
   static const _channel = MethodChannel('com.l200.sport/firmware');
+  static const _wifi = MethodChannel('com.l200.sport/wifi');
   Uint8List? _bytes;
   Map<String, dynamic>? _status;
   String? _name;
   String? _message;
+  String? _connectionError;
   bool _busy = false;
+  bool _checking = false;
+  bool _picking = false;
   double _progress = 0;
+
+  bool get _working => _busy || _checking || _picking;
+
   @override
   void initState() {
     super.initState();
@@ -32,49 +40,99 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
     super.dispose();
   }
 
-  Future<void> _refresh() async {
+  Future<bool> _refresh() async {
+    if (_checking || _busy) return false;
+    setState(() {
+      _checking = true;
+      _status = null;
+      _connectionError = null;
+    });
     try {
+      // Android can prefer cellular for Wi-Fi networks without internet. Use
+      // the same local-network routing as the rest of the L200 app.
+      await _wifi.invokeMethod<void>('route');
       final value = await _updater.status();
-      if (mounted)
-        setState(() {
-          _status = value;
-          _message = null;
-        });
+      if (!mounted) return false;
+      setState(() => _status = value);
+      return true;
     } catch (error) {
-      if (mounted)
-        setState(
-          () => _message =
-              'Connect your phone to L200-NEXUS Wi-Fi, then refresh. $error',
-        );
+      if (mounted) {
+        setState(() => _connectionError = 'Controller not reachable. Connect to L200-NEXUS Wi-Fi and tap REFRESH CONTROLLER.');
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _checking = false);
     }
   }
 
+  String _readiness() {
+    if (_checking) return 'Checking controller…';
+    if (_connectionError != null) return _connectionError!;
+    final status = _status;
+    if (status == null) return 'Controller status has not been checked.';
+    if (status['ota_supported'] != true) return 'This installed firmware does not report OTA support. A compatible USB firmware/partition installation may be required.';
+    if (status['ota_target'] != 'nodemcu32s') return 'Incorrect controller target. Do not upload this L200 image.';
+    if (status['ota_busy'] == true) return 'Controller is already updating. Refresh after it finishes.';
+    if (status['ota_ready'] != true) return 'Safety interlock closed. With vehicle loads disconnected, power the controller by USB and enable its physical bench update window before refreshing.';
+    final bytes = _bytes;
+    final limit = status['ota_max_size'];
+    if (limit is! int || limit <= 0) return 'Controller has not supplied a valid update size limit.';
+    if (bytes != null && bytes.length > limit) return 'Selected file exceeds this controller’s update slot.';
+    return 'Controller ready for an update.';
+  }
+
+  bool get _canUpload {
+    final status = _status;
+    final limit = status?['ota_max_size'];
+    return status?['ota_supported'] == true && status?['ota_target'] == 'nodemcu32s' &&
+        status?['ota_ready'] == true && status?['ota_busy'] != true &&
+        limit is int && _bytes != null && _bytes!.length <= limit;
+  }
+
   Future<void> _pick() async {
+    if (_working) return;
+    setState(() {
+      // Never leave a previously selected image armed after a failed pick.
+      _bytes = null;
+      _name = null;
+      _message = 'Opening file picker…';
+      _picking = true;
+    });
     try {
-      final file = await _channel.invokeMapMethod<String, dynamic>(
-        'pickFirmware',
-      );
-      if (!mounted || file == null) return;
+      final file = await _channel.invokeMapMethod<String, dynamic>('pickFirmware');
+      if (!mounted) return;
+      if (file == null) {
+        setState(() => _message = 'No firmware selected. Download the .bin file to Downloads and try again.');
+        return;
+      }
       final bytes = file['bytes'];
-      if (bytes is! Uint8List)
-        throw const FormatException('Cannot read firmware bytes');
-      FirmwareUpdateService.validateImage(
-        bytes,
-        (_status?['ota_max_size'] as int?) ?? 0x140000,
-      );
+      if (bytes is! Uint8List) throw const FormatException('Cannot read firmware bytes');
+      // Check image type independently of an unavailable/stale controller.
+      // Recheck the actual controller's slot capacity before any upload.
+      FirmwareUpdateService.validateImage(bytes, 0x140000);
       setState(() {
         _bytes = bytes;
-        _name = file['name'] as String?;
-        _message = null;
+        _name = (file['name'] as String?) ?? 'firmware.bin';
+        _message = 'Firmware file selected successfully.';
       });
     } catch (error) {
       if (mounted) setState(() => _message = 'File selection failed: $error');
+    } finally {
+      if (mounted) setState(() => _picking = false);
     }
+    if (mounted && _bytes != null) await _refresh();
   }
 
   Future<void> _upload() async {
     final bytes = _bytes;
-    if (_busy || bytes == null) return;
+    if (_working || bytes == null) return;
+    // The button is usable once a file is selected, even if the earlier status
+    // was stale. Always get fresh status and explain refusal before confirmation.
+    if (!await _refresh() || !_canUpload) {
+      if (mounted) setState(() => _message = 'Firmware selected; update has not started. Resolve the controller status above and try again.');
+      return;
+    }
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -101,25 +159,31 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
       _message = 'Uploading firmware…';
     });
     try {
+      // FirmwareUpdateService independently rechecks status, target, size and
+      // authorization. Nothing here opens the physical safety interlock.
       await _updater.upload(bytes, (value) {
-        if (mounted)
+        if (mounted) {
           setState(() {
             _progress = value;
-            _message = value < 1
-                ? 'Sending firmware…'
-                : 'Waiting for controller verification…';
+            _message = value < 1 ? 'Sending firmware…' : 'Waiting for controller verification…';
           });
+        }
       });
-      if (mounted)
-        setState(
-          () => _message = 'Controller verified and activated the image. Restarting… Reconnect, then refresh to confirm the running version.',
-        );
+      if (mounted) {
+        setState(() {
+          _status = null;
+          _bytes = null;
+          _name = null;
+          _message = 'Controller verified and activated the image. Restarting… Reconnect, then refresh to confirm the running version.';
+        });
+      }
     } catch (error) {
-      if (mounted)
-        setState(
-          () => _message =
-              'Update not confirmed: $error. Reconnect and check the running version before attempting another upload.',
-        );
+      if (mounted) {
+        setState(() {
+          _status = null;
+          _message = 'Update not confirmed: $error. Reconnect and check the running version before attempting another upload.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -127,7 +191,7 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
+    canPop: !_working,
     child: Scaffold(
       appBar: AppBar(title: const Text('FIRMWARE UPDATE')),
       body: ListView(
@@ -135,47 +199,37 @@ class _FirmwareUpdateScreenState extends State<FirmwareUpdateScreen> {
         children: [
           const Text('L200 · NodeMCU-32S', style: TextStyle(fontSize: 22)),
           const SizedBox(height: 16),
-          Text(
-            'Installed firmware: ${_status?['firmware'] ?? 'not connected'}',
-          ),
-          Text(
-            _status?['ota_supported'] == true
-                ? (_status?['ota_ready'] == true
-                      ? 'Ready for an update'
-                      : 'Update interlock is closed')
-                : 'An initial USB flash is required to add OTA support.',
-          ),
+          Text('Installed firmware: ${_status?['firmware'] ?? 'not verified'}'),
+          const SizedBox(height: 8),
+          Text(_readiness(), key: const Key('ota-readiness')),
+          if (_status?['ota_supported'] == true && _status?['ota_ready'] != true && _status?['ota_busy'] != true) ...[
+            const SizedBox(height: 8),
+            const Text('USB serial (115200 baud), only with vehicle relay loads disconnected:'),
+            const SelectableText('ENABLE_OTA_BENCH_LOADS_DISCONNECTED'),
+          ],
           const SizedBox(height: 12),
-          const Text(
-            'Connect to L200-NEXUS Wi-Fi. Select the L200 application firmware.bin supplied for this board. Keep the app open and power connected throughout the update.',
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Horn and alarm remain disabled until their wiring and engine-running detection are verified.',
-          ),
-          const SizedBox(height: 20),
+          const Text('Connect to L200-NEXUS Wi-Fi. Download the L200 application .bin to your phone first. Keep the app open and power connected throughout the update.'),
+          const SizedBox(height: 16),
           OutlinedButton(
-            onPressed: _busy ? null : _refresh,
+            onPressed: _working ? null : _refresh,
             child: const Text('REFRESH CONTROLLER'),
           ),
           OutlinedButton(
-            onPressed: _busy ? null : _pick,
-            child: const Text('SELECT FIRMWARE .BIN'),
+            onPressed: _working ? null : _pick,
+            child: Text(_picking ? 'READING FILE…' : 'SELECT FIRMWARE .BIN'),
           ),
-          if (_name != null) Text('$_name · ${_bytes!.length} bytes'),
+          if (_name != null && _bytes != null)
+            Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('FILE SELECTED', style: TextStyle(fontWeight: FontWeight.bold)),
+              Text('$_name · ${_bytes!.length} bytes'),
+            ]))),
           FilledButton(
-            onPressed: !_busy && _bytes != null && _status?['ota_ready'] == true
-                ? _upload
-                : null,
-            child: const Text('UPLOAD AND RESTART'),
+            onPressed: !_working && _bytes != null ? _upload : null,
+            child: const Text('CHECK & UPDATE'),
           ),
-          if (_busy)
-            LinearProgressIndicator(value: _progress < 1 ? _progress : null),
-          if (_message != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Text(_message!),
-            ),
+          if (_busy) LinearProgressIndicator(value: _progress < 1 ? _progress : null),
+          if (_checking || _picking) const LinearProgressIndicator(),
+          if (_message != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(_message!)),
         ],
       ),
     ),

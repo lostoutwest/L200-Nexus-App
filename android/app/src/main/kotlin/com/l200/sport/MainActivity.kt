@@ -10,7 +10,12 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var phoneWifi: PhoneWifi? = null
-    override fun onDestroy() { phoneWifi?.dispose(); super.onDestroy() }
+    override fun onDestroy() {
+        fileResult?.error("FILE_PICKER", "File picker closed; select the firmware again", null)
+        fileResult = null
+        phoneWifi?.dispose()
+        super.onDestroy()
+    }
     private var fileResult: MethodChannel.Result? = null
     private val firmwareRequest = 6201
 
@@ -24,10 +29,13 @@ class MainActivity : FlutterActivity() {
         Thread {
             try {
                 var name = "firmware.bin"
-                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) name = cursor.getString(0)
+                runCatching {
+                    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) name = cursor.getString(0) ?: "firmware.bin"
+                    }
                 }
-                if (!name.endsWith(".bin", ignoreCase = true)) throw IllegalArgumentException("Select a firmware .bin file")
+                // Some Android document providers omit or change the filename extension.
+                // Dart validates the actual image bytes before allowing an update.
                 val bytes = contentResolver.openInputStream(uri)?.use { input ->
                     val output = java.io.ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
@@ -63,6 +71,7 @@ class MainActivity : FlutterActivity() {
                 try {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         type = "*/*"
                     }, firmwareRequest)
                 } catch (error: Exception) {
