@@ -7,3 +7,12 @@ oracleJdk-26/
 
 # Preserved locally for reference; the standalone firmware repository is canonical.
 archive/
+
+# Reproducible widget bitmaps are generated from DashSwitchButton before each APK build.
+android/app/src/main/res/drawable-nodpi/widget_face_*.png
+
+# Private stable Android signing material (kept outside this repository).
+*.jks
+*.keystore
+*Private-Signing.zip
+*.p12

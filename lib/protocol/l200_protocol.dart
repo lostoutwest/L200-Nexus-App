@@ -8,6 +8,7 @@ class L200Protocol {
   static const statusUuid = 'D7F0A102-3E91-4C25-9D8A-001122334455';
 
   static const lock = 'LOCK';
+  static const silentLock = 'LOCK_SILENT';
   static const unlock = 'UNLOCK';
   static const ignitionOn = 'IGNITION_ON';
   static const ignitionOff = 'IGNITION_OFF';
@@ -15,6 +16,9 @@ class L200Protocol {
   static const stopEngine = 'STOP_ENGINE';
   static const headlightsOn = 'HEADLIGHT_ON';
   static const headlightsOff = 'HEADLIGHT_OFF';
+  static const horn = 'HORN';
+  static const alarmArm = 'ALARM_ARM';
+  static const alarmDisarm = 'ALARM_DISARM';
   static const status = 'STATUS';
   static const calibrateTilt = 'CALIBRATE_TILT';
   static const rgbAuto = 'RGB AUTO';

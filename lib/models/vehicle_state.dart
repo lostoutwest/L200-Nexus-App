@@ -14,6 +14,7 @@ class VehicleState {
     required this.tiltStatus,
     required this.tiltCalibrationStatus,
     required this.cabinTemperature,
+    this.cabinTemperatureValid = false,
     required this.oilPressure,
     required this.oilPressureValid,
     required this.afrRatio,
@@ -27,11 +28,19 @@ class VehicleState {
     this.batteryVoltageValid = false,
     this.engineRunningValid = false,
     this.remoteStartEnabled = false,
+    this.alarmAvailable = false,
+    this.alarmArmed = false,
+    this.alarmActive = false,
+    this.hornAvailable = false,
     this.receivedAt,
   });
 
   const VehicleState.preview()
-    : locked = true,
+    : alarmAvailable = false,
+      alarmArmed = false,
+      alarmActive = false,
+      hornAvailable = false,
+      locked = true,
       batteryVoltage = 12.6,
       temperatureCelsius = 0,
       waterTemperature = 0,
@@ -47,6 +56,7 @@ class VehicleState {
       tiltStatus = 'unavailable',
       tiltCalibrationStatus = 'not_attempted',
       cabinTemperature = 0,
+      cabinTemperatureValid = false,
       oilPressure = 0,
       oilPressureValid = false,
       afrRatio = 0,
@@ -62,6 +72,10 @@ class VehicleState {
 
   final DateTime? receivedAt;
 
+  final bool alarmAvailable;
+  final bool alarmArmed;
+  final bool alarmActive;
+  final bool hornAvailable;
   final bool locked;
   final double batteryVoltage;
   final double temperatureCelsius;
@@ -78,6 +92,7 @@ class VehicleState {
   final String tiltStatus;
   final String tiltCalibrationStatus;
   final double cabinTemperature;
+  final bool cabinTemperatureValid;
   final double oilPressure;
   final bool oilPressureValid;
   final double afrRatio;
@@ -129,6 +144,10 @@ class VehicleState {
       remoteStartEnabled: json['remote_start_enabled'] as bool? ?? false,
       ignition: json['ignition'] as bool? ?? fallback.ignition,
       headlightsOn: json['headlights'] as bool? ?? fallback.headlightsOn,
+      alarmAvailable: json['alarm_available'] == true,
+      alarmArmed: json['alarm_armed'] == true,
+      alarmActive: json['alarm_active'] == true,
+      hornAvailable: json['horn_available'] == true,
       signalRssi: json['signal'] as int? ?? fallback.signalRssi,
       tiltPitch:
           (json['tiltPitch'] as num? ?? json['pitch'] as num?)?.toDouble() ??
@@ -150,9 +169,15 @@ class VehicleState {
       tiltCalibrationStatus:
           json['tiltCalibrationStatus'] as String? ??
           fallback.tiltCalibrationStatus,
-      cabinTemperature:
-          (json['cabinTemperature'] as num?)?.toDouble() ??
-          fallback.cabinTemperature,
+      cabinTemperature: json.containsKey('cabinTemperature')
+          ? (_number(json['cabinTemperature']) ?? 0)
+          : fallback.cabinTemperature,
+      cabinTemperatureValid: json.containsKey('cabinTemperatureValid')
+          ? json['cabinTemperatureValid'] == true &&
+              (_number(json['cabinTemperature'])?.isFinite ?? false)
+          : json.containsKey('cabinTemperature')
+          ? (_number(json['cabinTemperature'])?.isFinite ?? false)
+          : fallback.cabinTemperatureValid,
       oilPressure: waterPressure ?? fallback.oilPressure,
       oilPressureValid:
           json['oilPressureValid'] as bool? ??
@@ -204,13 +229,18 @@ class VehicleState {
     'remote_start_enabled': remoteStartEnabled,
     'ignition': ignition,
     'headlights': headlightsOn,
+    'horn_available': hornAvailable,
+    'alarm_available': alarmAvailable,
+    'alarm_armed': alarmArmed,
+    'alarm_active': alarmActive,
     'signal': signalRssi,
     'tiltPitch': tiltPitch,
     'tiltRoll': tiltRoll,
     'tiltValid': tiltValid,
     'tiltStatus': tiltStatus,
     'tiltCalibrationStatus': tiltCalibrationStatus,
-    'cabinTemperature': cabinTemperature,
+    'cabinTemperature': cabinTemperatureValid ? cabinTemperature : null,
+    'cabinTemperatureValid': cabinTemperatureValid,
     'oilPressure': oilPressure,
     'oilPressureValid': oilPressureValid,
     'afr': afrRatio,
@@ -219,6 +249,7 @@ class VehicleState {
   };
 
   VehicleState copyWith({
+    DateTime? receivedAt,
     bool? locked,
     double? batteryVoltage,
     double? temperatureCelsius,
@@ -235,6 +266,7 @@ class VehicleState {
     String? tiltStatus,
     String? tiltCalibrationStatus,
     double? cabinTemperature,
+    bool? cabinTemperatureValid,
     double? oilPressure,
     bool? oilPressureValid,
     double? afrRatio,
@@ -248,7 +280,7 @@ class VehicleState {
     bool? batteryVoltageValid,
   }) {
     return VehicleState(
-      receivedAt: receivedAt,
+      receivedAt: receivedAt ?? this.receivedAt,
       locked: locked ?? this.locked,
       batteryVoltage: batteryVoltage ?? this.batteryVoltage,
       batteryVoltageValid: batteryVoltageValid ?? this.batteryVoltageValid,
@@ -259,6 +291,10 @@ class VehicleState {
       remoteStartEnabled: remoteStartEnabled ?? this.remoteStartEnabled,
       ignition: ignition ?? this.ignition,
       headlightsOn: headlightsOn ?? this.headlightsOn,
+      alarmAvailable: alarmAvailable,
+      alarmArmed: alarmArmed,
+      alarmActive: alarmActive,
+      hornAvailable: hornAvailable,
       signalRssi: signalRssi ?? this.signalRssi,
       tiltPitch: tiltPitch ?? this.tiltPitch,
       tiltRoll: tiltRoll ?? this.tiltRoll,
@@ -267,6 +303,7 @@ class VehicleState {
       tiltCalibrationStatus:
           tiltCalibrationStatus ?? this.tiltCalibrationStatus,
       cabinTemperature: cabinTemperature ?? this.cabinTemperature,
+      cabinTemperatureValid: cabinTemperatureValid ?? this.cabinTemperatureValid,
       oilPressure: oilPressure ?? this.oilPressure,
       oilPressureValid: oilPressureValid ?? this.oilPressureValid,
       afrRatio: afrRatio ?? this.afrRatio,

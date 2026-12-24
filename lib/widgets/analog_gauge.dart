@@ -19,6 +19,9 @@ class AnalogGauge extends StatelessWidget {
     this.showUnavailableNeedle = true,
     this.showReadout = true,
     this.scaleLabelSize = 8,
+    this.secondaryValue,
+    this.needleColor = AppColors.paleGold,
+    this.secondaryNeedleColor = Colors.orangeAccent,
     super.key,
   });
 
@@ -35,6 +38,9 @@ class AnalogGauge extends StatelessWidget {
   final bool showUnavailableNeedle;
   final bool showReadout;
   final double scaleLabelSize;
+  final double? secondaryValue;
+  final Color needleColor;
+  final Color secondaryNeedleColor;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +65,9 @@ class AnalogGauge extends StatelessWidget {
                   value: available || showUnavailableNeedle
                       ? animatedValue
                       : null,
+                  secondaryValue: secondaryValue,
+                  needleColor: needleColor,
+                  secondaryNeedleColor: secondaryNeedleColor,
                   minimum: minimum,
                   maximum: maximum,
                   majorDivisions: majorDivisions,
@@ -104,6 +113,9 @@ class AnalogGauge extends StatelessWidget {
 class _AnalogGaugePainter extends CustomPainter {
   const _AnalogGaugePainter({
     required this.value,
+    required this.secondaryValue,
+    required this.needleColor,
+    required this.secondaryNeedleColor,
     required this.minimum,
     required this.maximum,
     required this.majorDivisions,
@@ -113,6 +125,9 @@ class _AnalogGaugePainter extends CustomPainter {
   });
 
   final double? value;
+  final double? secondaryValue;
+  final Color needleColor;
+  final Color secondaryNeedleColor;
   final double minimum;
   final double maximum;
   final int majorDivisions;
@@ -132,7 +147,8 @@ class _AnalogGaugePainter extends CustomPainter {
     _paintWarningArc(canvas, center, radius);
     _paintTicks(canvas, center, radius);
     final reading = value;
-    if (reading != null) _paintNeedle(canvas, center, radius, reading);
+    if (reading != null) _paintNeedle(canvas, center, radius, reading, needleColor);
+    if (secondaryValue != null) _paintNeedle(canvas, center, radius * 0.88, secondaryValue!, secondaryNeedleColor);
   }
 
   void _paintBezel(Canvas canvas, Offset center, double radius) {
@@ -259,6 +275,7 @@ class _AnalogGaugePainter extends CustomPainter {
     Offset center,
     double radius,
     double reading,
+    Color color,
   ) {
     final fraction = ((reading - minimum) / (maximum - minimum)).clamp(
       0.0,
@@ -269,7 +286,7 @@ class _AnalogGaugePainter extends CustomPainter {
       _point(center, radius * 0.11, angle + math.pi),
       _point(center, radius * 0.62, angle),
       Paint()
-        ..color = AppColors.paleGold
+        ..color = color
         ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round,
     );
@@ -283,6 +300,9 @@ class _AnalogGaugePainter extends CustomPainter {
   @override
   bool shouldRepaint(_AnalogGaugePainter oldDelegate) =>
       value != oldDelegate.value ||
+      secondaryValue != oldDelegate.secondaryValue ||
+      needleColor != oldDelegate.needleColor ||
+      secondaryNeedleColor != oldDelegate.secondaryNeedleColor ||
       minimum != oldDelegate.minimum ||
       maximum != oldDelegate.maximum ||
       majorDivisions != oldDelegate.majorDivisions ||

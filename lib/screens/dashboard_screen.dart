@@ -1,3 +1,5 @@
+import '../services/link_signal_service.dart';
+import '../widgets/signal_gauge.dart';
 import 'package:flutter/material.dart';
 
 import '../models/vehicle_state.dart';
@@ -9,7 +11,9 @@ import '../theme/app_theme.dart';
 import '../widgets/analog_gauge.dart';
 import '../widgets/dash_switch_button.dart';
 import '../widgets/connection_sheet.dart';
+import '../widgets/phone_gps_card.dart';
 import 'heritage_dashboard.dart';
+import 'firmware_update_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({this.service, this.autoStart = true, super.key});
@@ -25,6 +29,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     with TickerProviderStateMixin {
   late final VehicleService _service;
   late final bool _ownsService;
+  late final LinkSignalService _signals;
   final LocationService _locationService = LocationService();
   AnimationController? _crankAnimation;
   String _rgbEffect = 'solid';
@@ -37,10 +42,25 @@ class _DashboardScreenState extends State<DashboardScreen>
     super.initState();
     _ownsService = widget.service == null;
     _service = widget.service ?? VehicleServiceProvider();
-    if (widget.autoStart) _service.initialize();
+    _signals = LinkSignalService(
+      bluetoothConnected: () => _service is VehicleServiceProvider && _service.bleService?.isConnected == true,
+      wifiConnected: () => _service is VehicleServiceProvider && _service.wifiService?.isConnected == true,
+    );
+    _signals.addListener(_onLocationChanged);
+    if (widget.autoStart) { _service.initialize(); _signals.start(); }
     _service.addListener(_onServiceUpdate);
     _locationService.addListener(_onLocationChanged);
     if (widget.autoStart) _locationService.start();
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.autoStart && widget.autoStart) {
+      _service.initialize();
+      _signals.start();
+      _locationService.start();
+    }
   }
 
   @override
@@ -49,6 +69,8 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (_ownsService) _service.dispose();
     _locationService.removeListener(_onLocationChanged);
     _locationService.dispose();
+    _signals.removeListener(_onLocationChanged);
+    _signals.dispose();
     _crankAnimation?.dispose();
     super.dispose();
   }
@@ -118,12 +140,24 @@ class _DashboardScreenState extends State<DashboardScreen>
       appBar: AppBar(
         actions: [
           IconButton(
+            tooltip: 'Firmware update',
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            icon: const Icon(Icons.system_update),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const FirmwareUpdateScreen(),
+              ),
+            ),
+          ),
+          IconButton(
             tooltip: 'Heritage driving dashboard',
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
             icon: const Icon(Icons.speed),
             onPressed: () {
-              if (MediaQuery.orientationOf(context) == Orientation.landscape) {
-                setState(() => _showHeritage = true);
-              } else {
+              setState(() => _showHeritage = true);
+              if (MediaQuery.orientationOf(context) != Orientation.landscape) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
@@ -131,10 +165,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ),
                   ),
                 );
-                setState(() => _showHeritage = true);
               }
             },
           ),
+          const SizedBox(width: 8),
         ],
         toolbarHeight: 92,
         automaticallyImplyLeading: false,
@@ -311,16 +345,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: AnalogGauge(
-                  title: 'Signal',
-                  value: vehicle.signalRssi.toDouble(),
-                  minimum: -100,
-                  maximum: 0,
-                  unit: ' dBm',
-                  majorDivisions: 5,
-                  decimalPlaces: 0,
-                  warningUntil: -80,
-                ),
+                child: SignalGauge(bluetooth: _signals.bluetooth, wifi: _signals.wifi),
               ),
             ],
           ),
@@ -372,7 +397,22 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
               ),
               const SizedBox(width: 8),
-              const Expanded(child: SizedBox.shrink()),
+              Expanded(
+                child: AnalogGauge(
+                  title: 'Cabin Temp',
+                  value: vehicle.cabinTemperature,
+                  minimum: -20,
+                  maximum: 60,
+                  unit: '°C',
+                  majorDivisions: 4,
+                  decimalPlaces: 1,
+                  available: vehicle.cabinTemperatureValid &&
+                      _service.isConnected &&
+                      vehicle.receivedAt != null &&
+                      DateTime.now().difference(vehicle.receivedAt!) <
+                          const Duration(seconds: 5),
+                ),
+              ),
             ],
           ),
           if (!vehicle.waterTemperatureCalibrated)
@@ -947,122 +987,7 @@ class _ConnectionStatus extends StatelessWidget {
 
 class _LocationCard extends StatelessWidget {
   const _LocationCard({required this.locationService});
-
   final LocationService locationService;
-
   @override
-  Widget build(BuildContext context) {
-    final pos = locationService.lastPosition;
-    final error = locationService.error;
-
-    return AnimatedBuilder(
-      animation: locationService,
-      builder: (context, _) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            gradient: AppColors.blackShimmer,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.gold.withValues(alpha: 0.45)),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black54,
-                blurRadius: 18,
-                offset: Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.gps_fixed, size: 18, color: AppColors.gold),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'GPS LOCATION',
-                    style: TextStyle(
-                      color: AppColors.paleGold,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.4,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (pos != null)
-                    Text(
-                      '±${pos.accuracy.toStringAsFixed(0)}m',
-                      style: const TextStyle(
-                        color: Color(0xFF9E967D),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (error != null)
-                Text(
-                  error,
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 13),
-                )
-              else if (pos == null)
-                const Row(
-                  children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.gold,
-                      ),
-                    ),
-                    SizedBox(width: 10),
-                    Text(
-                      'Acquiring GPS fix...',
-                      style: TextStyle(color: Color(0xFF9E967D), fontSize: 13),
-                    ),
-                  ],
-                )
-              else ...[
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.my_location,
-                      size: 14,
-                      color: Color(0xFF9E967D),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}',
-                      style: const TextStyle(
-                        color: Color(0xFFF2E9CD),
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const Icon(Icons.speed, size: 14, color: Color(0xFF9E967D)),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${(pos.speed * 3.6).toStringAsFixed(1)} km/h  ·  ${pos.heading.toStringAsFixed(0)}° heading',
-                      style: const TextStyle(
-                        color: Color(0xFF9E967D),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => PhoneGpsCard(location: locationService);
 }

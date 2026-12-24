@@ -6,7 +6,7 @@ L200 app: NodeMCU-32S controller, protocol 2. The existing security APK uses thi
 
 Hardware allocation: L200 → NodeMCU-32S; ATEA → ESP32-C6 Nano. Apps are project-specific; neither board nor APK is interchangeable with the other project. Verify chip identity and wiring before writing firmware.
 
-Commands now require protocol 2, a per-device session key, and controller acknowledgements. Enter the 64-character key from trusted USB provisioning in Connection; it is kept in memory only. Use the device-specific BLE pairing passkey and WiFi password. Plaintext actuator fallback is removed. Start and stop require explicit confirmation; controller-side hardware interlocks remain mandatory.
+Commands now require protocol 2, a per-device session key, and controller acknowledgements. Enter the 64-character key from trusted USB provisioning once during phone setup. Android automatically stores it encrypted with Android Keystore and shares it across Bluetooth, widgets, Wi-Fi and OTA, including after restarting the app. The setup card stays hidden after pairing; Connection > menu > Reset phone pairing reveals it again. See [one-time phone pairing](docs/PHONE_PAIRING.md). See [direct Bluetooth widgets](docs/BLUETOOTH_WIDGETS.md). Use the device-specific BLE pairing passkey and WiFi password. Plaintext actuator fallback is removed. Start and stop require explicit confirmation; controller-side hardware interlocks remain mandatory.
 
 See [ESP32_PROTOCOL.md](ESP32_PROTOCOL.md) for the selected NodeMCU-32S profile. The previous C6 material is archived and is not a supported L200 target. Unsupported controls fail visibly. No change here supplies a physical ignition latch, neutral switch or conditioned running signal.
 
@@ -62,3 +62,7 @@ The companion ESP32 firmware is maintained separately in
 
 The app expects the ESP32 to advertise as `L200-NEXUS` and uses the BLE and
 Wi-Fi protocol documented in [ESP32_PROTOCOL.md](ESP32_PROTOCOL.md).
+
+## App-matched widget builds
+
+Use `bash tool/build_apk.sh --debug --target-platform android-arm64` to render the actual in-app round button faces and build the APK. See [widget rendering](docs/WIDGET_APPEARANCE.md). Generated images have transparent corners; the Flutter component remains the single design source.
