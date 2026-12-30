@@ -2,6 +2,8 @@
 class L200Protocol {
   static const deviceName = 'L200-NEXUS';
   static const wifiBaseUrl = 'http://192.168.4.1';
+  static const diagnosticsSocket = 'ws://192.168.4.1:81/';
+  static const diagnosticsUuid = 'D7F0A106-3E91-4C25-9D8A-001122334455';
 
   static const serviceUuid = 'D7F0A100-3E91-4C25-9D8A-001122334455';
   static const commandUuid = 'D7F0A101-3E91-4C25-9D8A-001122334455';

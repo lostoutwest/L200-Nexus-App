@@ -32,4 +32,7 @@ abstract class VehicleService extends ChangeNotifier {
   Future<void> rgbCommand(String command);
 
   Future<void> refreshStatus();
+
+  /// Read-only, optional diagnostics. Older firmware returns null.
+  Future<Map<String, dynamic>?> readDiagnostics() async => null;
 }

@@ -156,6 +156,12 @@ class VehicleServiceProvider extends ChangeNotifier implements VehicleService {
       Future<void>.error(StateError('Truck is disconnected'));
 
   @override
+  Future<Map<String, dynamic>?> readDiagnostics() async {
+    final active = _activeService;
+    return active == null ? null : await active.readDiagnostics();
+  }
+
+  @override
   Future<void> lockDoors() =>
       _activeService?.lockDoors() ??
       Future<void>.error(StateError('Truck is disconnected'));

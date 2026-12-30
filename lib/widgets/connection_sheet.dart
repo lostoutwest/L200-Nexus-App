@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../services/service_provider.dart';
 import '../services/device_key_storage.dart';
 import '../theme/app_theme.dart';
+import '../screens/diagnostics_screen.dart';
 
 class ConnectionSheet extends StatefulWidget {
   const ConnectionSheet({required this.provider, super.key});
@@ -190,6 +191,14 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   iconColor: connected ? Colors.greenAccent : Colors.redAccent,
                   title: connected ? 'Connected via $type' : 'Disconnected',
                   subtitle: _provider.connectionLabel,
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.monitor_heart_outlined),
+                  label: const Text('LIVE DIAGNOSTICS'),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => DiagnosticsScreen(service: _provider),
+                  )),
                 ),
                 const SizedBox(height: 20),
 

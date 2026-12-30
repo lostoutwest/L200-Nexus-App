@@ -39,7 +39,8 @@ class NativeBleVehicleService extends BleVehicleService {
         Permission.location,
       ].request();
       if (permissions[Permission.bluetoothConnect]?.isDenied == true ||
-          permissions[Permission.bluetoothConnect]?.isPermanentlyDenied == true) {
+          permissions[Permission.bluetoothConnect]?.isPermanentlyDenied ==
+              true) {
         _label = 'Allow Nearby devices in Settings';
         notifyListeners();
         return;
@@ -91,6 +92,22 @@ class NativeBleVehicleService extends BleVehicleService {
     } finally {
       _reading = false;
     }
+  }
+
+  @override
+  Future<Map<String, dynamic>?> readDiagnostics() async {
+    if (!_connected || _closed) return null;
+    final response = await channel.invokeMapMethod<String, dynamic>(
+      'diagnostics',
+    );
+    if (response == null || (response['ageMs'] as int? ?? 10000) > 3000)
+      return null;
+    final body = response['body'] as String?;
+    if (body == null) return null;
+    final decoded = jsonDecode(body);
+    return decoded is Map<String, dynamic> && decoded['v'] == 1
+        ? decoded
+        : null;
   }
 
   @override

@@ -102,6 +102,7 @@ class MainActivity : FlutterActivity() {
                             else { TruckBleService.start(this, TruckBleService.RETRY); result.success(null) }
                         }
                         "stop" -> { stopService(Intent(this, TruckBleService::class.java)); result.success(null) }
+                        "diagnostics" -> result.success(service?.diagnostics() ?: emptyMap<String, Any>())
                         "status" -> result.success(service?.snapshot() ?: mapOf("connected" to false, "label" to "Bluetooth stopped"))
                         "connect" -> {
                             requireNotNull(service) { "Start Bluetooth first" }.connectAddress(requireNotNull(call.argument<String>("address")))

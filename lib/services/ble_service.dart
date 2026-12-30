@@ -30,6 +30,7 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
 
   BluetoothCharacteristic? _commandCharacteristic;
   BluetoothCharacteristic? _statusCharacteristic;
+  BluetoothCharacteristic? _diagnosticsCharacteristic;
   StreamSubscription<List<ScanResult>>? _scanSubscription;
   StreamSubscription<BluetoothConnectionState>? _connectionSubscription;
   StreamSubscription<List<int>>? _notificationSubscription;
@@ -136,6 +137,10 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
       final services = await device.discoverServices();
       _commandCharacteristic = _findCharacteristic(services, commandUuid);
       _statusCharacteristic = _findCharacteristic(services, statusUuid);
+      _diagnosticsCharacteristic = _findCharacteristic(
+        services,
+        L200Protocol.diagnosticsUuid,
+      );
       if (_commandCharacteristic == null || _statusCharacteristic == null) {
         throw StateError('L200 command or status characteristic was not found');
       }
@@ -171,6 +176,10 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
       final services = await device.discoverServices();
       _commandCharacteristic = _findCharacteristic(services, commandUuid);
       _statusCharacteristic = _findCharacteristic(services, statusUuid);
+      _diagnosticsCharacteristic = _findCharacteristic(
+        services,
+        L200Protocol.diagnosticsUuid,
+      );
       if (_commandCharacteristic != null && _statusCharacteristic != null) {
         await _setupNotifications();
         _setPhase(BleConnectionPhase.connected);
@@ -233,6 +242,7 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
   void _handleDisconnect() {
     _commandCharacteristic = null;
     _statusCharacteristic = null;
+    _diagnosticsCharacteristic = null;
     unawaited(_notificationSubscription?.cancel());
     _notificationSubscription = null;
     if (!_disposed) {
@@ -292,6 +302,20 @@ class BleVehicleService extends ChangeNotifier implements VehicleService {
     final status = _statusCharacteristic;
     if (!isConnected || status == null) return;
     _onNotificationReceived(await status.read());
+  }
+
+  @override
+  Future<Map<String, dynamic>?> readDiagnostics() async {
+    final characteristic = _diagnosticsCharacteristic;
+    if (!isConnected || characteristic == null || _commandBusy) return null;
+    final response = jsonDecode(
+      utf8.decode(
+        await characteristic.read().timeout(const Duration(seconds: 3)),
+      ),
+    );
+    return response is Map<String, dynamic> && response['v'] == 1
+        ? response
+        : null;
   }
 
   void _updateEnginePhase() {

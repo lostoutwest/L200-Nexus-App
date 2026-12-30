@@ -21,6 +21,7 @@ class TruckBleService : Service() {
         const val WIDGET = "com.l200.sport.WIDGET_COMMAND"
         val SERVICE: UUID = UUID.fromString("D7F0A100-3E91-4C25-9D8A-001122334455")
         val COMMAND: UUID = UUID.fromString("D7F0A101-3E91-4C25-9D8A-001122334455")
+        val DIAGNOSTICS: UUID = UUID.fromString("D7F0A106-3E91-4C25-9D8A-001122334455")
         val STATUS: UUID = UUID.fromString("D7F0A102-3E91-4C25-9D8A-001122334455")
         val CCC: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         var instance: TruckBleService? = null
@@ -41,6 +42,10 @@ class TruckBleService : Service() {
     private var gatt: BluetoothGatt? = null
     private var commandChar: BluetoothGattCharacteristic? = null
     private var statusChar: BluetoothGattCharacteristic? = null
+    private var diagnosticsChar: BluetoothGattCharacteristic? = null
+    private var diagnosticsBody = ""
+    private var diagnosticsAt = 0L
+    private var diagnosticsBusy = false
     private var scanning = false
     private var activeScan: ScanCallback? = null
     private val reconnectPolicy = BluetoothReconnectPolicy()
@@ -105,6 +110,22 @@ class TruckBleService : Service() {
     fun snapshot(): Map<String, Any> = mapOf("connected" to ready, "label" to phase,
         "status" to status.toString(), "ageMs" to if (received == 0L) Long.MAX_VALUE else SystemClock.elapsedRealtime() - received,
         "message" to message, "keySaved" to (DeviceCredentials.snapshot(this)["saved"] == true))
+    fun diagnostics(): Map<String, Any> {
+        // Only requested by the open diagnostics screen. Never open a second GATT connection.
+        if (ready && !readBusy && !rssiBusy && pending == null && diagnosticsChar != null) {
+            val g = gatt
+            val ch = diagnosticsChar
+            if (g != null && ch != null && SystemClock.elapsedRealtime() - diagnosticsAt > 750) {
+                readBusy = true; diagnosticsBusy = true
+                val id = ++readId; val epoch = generation
+                handler.postDelayed({
+                    if (epoch == generation && diagnosticsBusy && readId == id) retry("Diagnostic read timed out")
+                }, 3000)
+                if (!g.readCharacteristic(ch)) { readBusy = false; diagnosticsBusy = false }
+            }
+        }
+        return mapOf("body" to diagnosticsBody, "ageMs" to if (diagnosticsAt == 0L) Long.MAX_VALUE else SystemClock.elapsedRealtime() - diagnosticsAt)
+    }
     fun signal(): Int? = signalRssi?.takeIf { ready && signalAt != 0L && SystemClock.elapsedRealtime() - signalAt <= 6000 }
     private fun readSignal() {
         if (!permitted(this)) { disconnect("Allow Nearby devices in Settings"); return }
@@ -223,7 +244,7 @@ class TruckBleService : Service() {
         override fun onServicesDiscovered(g: BluetoothGatt, code: Int) { handler.post {
             if (!current(g)) return@post
             val service = g.getService(SERVICE)
-            commandChar = service?.getCharacteristic(COMMAND); statusChar = service?.getCharacteristic(STATUS)
+            commandChar = service?.getCharacteristic(COMMAND); statusChar = service?.getCharacteristic(STATUS); diagnosticsChar = service?.getCharacteristic(DIAGNOSTICS)
             val ch = statusChar
             if (code != BluetoothGatt.GATT_SUCCESS || ch == null || commandChar == null) { retry("L200 services unavailable"); return@post }
             val ccc = ch.getDescriptor(CCC)
@@ -285,7 +306,16 @@ class TruckBleService : Service() {
         if (!connection.readCharacteristic(characteristic)) { readBusy = false; retry("Cannot read truck status") }
     }
     private fun read(g: BluetoothGatt, ch: BluetoothGattCharacteristic, bytes: ByteArray, code: Int) { handler.post {
-        if (!current(g) || ch.uuid != STATUS) return@post
+        if (!current(g)) return@post
+        if (ch.uuid == DIAGNOSTICS && diagnosticsBusy) {
+            diagnosticsBusy = false; readBusy = false
+            if (code == BluetoothGatt.GATT_SUCCESS && bytes.size <= 512 && parse(bytes)?.optInt("v") == 1) {
+                diagnosticsBody = String(bytes, Charsets.UTF_8); diagnosticsAt = SystemClock.elapsedRealtime()
+            }
+            if (pending != null) readStatus() // An actuator command always uses its normal authenticated path.
+            return@post
+        }
+        if (ch.uuid != STATUS) return@post
         readBusy = false
         if (code != BluetoothGatt.GATT_SUCCESS) { retry("Status read failed; check pairing"); return@post }
         val value = parse(bytes) ?: run { retry("Invalid truck status"); return@post }
@@ -362,7 +392,7 @@ class TruckBleService : Service() {
     }
     private fun disconnect(label: String) {
         generation++; rssiBusy = false; signalRssi = null; signalAt = 0L; rssiId++; connectionWindow.cancel(); stopScan(); ready = false; connecting = false; readBusy = false; settingUp = false
-        commandChar = null; statusChar = null; received = 0L; status = JSONObject(); phase = label; message = label
+        commandChar = null; statusChar = null; diagnosticsChar = null; diagnosticsBusy = false; diagnosticsBody = ""; diagnosticsAt = 0L; received = 0L; status = JSONObject(); phase = label; message = label
         val old = gatt; gatt = null
         try { old?.disconnect(); old?.close() } catch (_: Exception) { }
         if (pending != null) finish("Command not confirmed; not retried")

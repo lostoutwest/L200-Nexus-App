@@ -42,7 +42,9 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
   Future<void> initialize() async {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       try {
-        await const MethodChannel('com.l200.sport/wifi').invokeMethod<void>('route');
+        await const MethodChannel(
+          'com.l200.sport/wifi',
+        ).invokeMethod<void>('route');
       } on PlatformException catch (_) {
         // Normal routing may still work; the controller response decides connection state.
       } on MissingPluginException catch (_) {}
@@ -80,7 +82,9 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
   }
 
   static bool isControllerStatus(Object? value) =>
-      value is Map<String, dynamic> && value['protocol'] == 2 && value['locked'] is bool;
+      value is Map<String, dynamic> &&
+      value['protocol'] == 2 &&
+      value['locked'] is bool;
 
   void _scheduleRetry() {
     _retryTimer?.cancel();
@@ -103,7 +107,10 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
           .timeout(_timeout);
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
-        if (!isControllerStatus(decoded)) { _handleLostConnection(); return; }
+        if (!isControllerStatus(decoded)) {
+          _handleLostConnection();
+          return;
+        }
         final json = decoded as Map<String, dynamic>;
         _vehicleState = VehicleState.fromJson(json, fallback: _vehicleState);
         if (!_connected) {
@@ -120,6 +127,19 @@ class WifiVehicleService extends ChangeNotifier implements VehicleService {
     } catch (_) {
       _handleLostConnection();
     }
+  }
+
+  @override
+  Future<Map<String, dynamic>?> readDiagnostics() async {
+    if (!_connected || _disposed) return null;
+    final response = await http
+        .get(Uri.parse('$_baseUrl/api/diagnostics'))
+        .timeout(_timeout);
+    if (response.statusCode != 200) return null;
+    final decoded = jsonDecode(response.body);
+    return decoded is Map<String, dynamic> && decoded['v'] == 1
+        ? decoded
+        : null;
   }
 
   void _handleLostConnection() {
