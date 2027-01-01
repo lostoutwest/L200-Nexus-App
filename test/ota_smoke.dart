@@ -77,6 +77,7 @@ Future<void> main() async {
   updater.close();
   for (final bad in [
     {...status, 'ota_ready': false},
+    {...status, 'ota_busy': true},
     {...status, 'ota_target': 'esp32c6'},
     {...status, 'ota_max_size': 100},
   ]) {

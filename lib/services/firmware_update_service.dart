@@ -17,7 +17,7 @@ class FirmwareUpdateService {
 
   Future<Map<String, dynamic>> status() async {
     final response = await _client
-        .get(_base.resolve('/api/status'))
+        .get(_base.resolve('/api/status'), headers: {'Connection': 'close'})
         .timeout(const Duration(seconds: 5));
     if (response.statusCode != 200)
       throw StateError('Cannot read L200 controller status');
@@ -43,13 +43,14 @@ class FirmwareUpdateService {
     final snapshot = await status();
     if (snapshot['ota_supported'] != true ||
         snapshot['ota_ready'] != true ||
+        snapshot['ota_busy'] == true ||
         snapshot['ota_target'] != 'nodemcu32s') {
       throw StateError(
         'OTA is unavailable or disabled. Until engine feedback is verified, enable the USB bench update window with loads disconnected.',
       );
     }
     final maxSize = snapshot['ota_max_size'];
-    if (maxSize is! int)
+    if (maxSize is! int || maxSize <= 0)
       throw StateError('Controller did not provide an update size limit');
     validateImage(bytes, maxSize);
     final envelope = CommandAuth.otaEnvelope(
@@ -60,7 +61,7 @@ class FirmwareUpdateService {
     final authorization = await _client
         .post(
           _base.resolve('/api/ota/authorize'),
-          headers: {'Content-Type': 'application/json'},
+          headers: {'Content-Type': 'application/json', 'Connection': 'close'},
           body: jsonEncode(envelope),
         )
         .timeout(const Duration(seconds: 5));
@@ -74,6 +75,7 @@ class FirmwareUpdateService {
       throw StateError('Invalid upload ticket');
     final request =
         _ProgressUpload('POST', _base.resolve('/api/ota/upload'), progress)
+          ..headers['Connection'] = 'close'
           ..headers['X-L200-OTA-Token'] = ticket
           ..files.add(
             http.MultipartFile.fromBytes(

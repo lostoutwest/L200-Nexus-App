@@ -13,17 +13,20 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         fileResult?.error("FILE_PICKER", "File picker closed; select the firmware again", null)
         fileResult = null
+        pendingFirmwareRequest = null
         phoneWifi?.dispose()
         super.onDestroy()
     }
     private var fileResult: MethodChannel.Result? = null
-    private val firmwareRequest = 6201
+    private var nextFirmwareRequest = 6201
+    private var pendingFirmwareRequest: Int? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != firmwareRequest) return
+        if (requestCode != pendingFirmwareRequest) return
         val reply = fileResult ?: return
         fileResult = null
+        pendingFirmwareRequest = null
         val uri = data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) { reply.success(null); return }
         Thread {
@@ -65,17 +68,28 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result -> phoneWifi!!.handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.l200.sport/firmware")
             .setMethodCallHandler { call, result ->
+                if (call.method == "cancelFirmwarePick") {
+                    fileResult?.error("FILE_PICKER", "Firmware picker expired", null)
+                    fileResult = null
+                    pendingFirmwareRequest = null
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (call.method != "pickFirmware") { result.notImplemented(); return@setMethodCallHandler }
                 if (fileResult != null) { result.error("BUSY", "File selection already open", null); return@setMethodCallHandler }
                 fileResult = result
+                val requestCode = nextFirmwareRequest
+                nextFirmwareRequest = if (nextFirmwareRequest == 6500) 6201 else nextFirmwareRequest + 1
+                pendingFirmwareRequest = requestCode
                 try {
                     startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         type = "*/*"
-                    }, firmwareRequest)
+                    }, requestCode)
                 } catch (error: Exception) {
                     fileResult = null
+                    pendingFirmwareRequest = null
                     result.error("FILE_PICKER", error.message, null)
                 }
             }
